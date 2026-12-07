@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "record_id": "20261205T014100884973Z_full",
+  "status": "built",
+  "product_name": "LC System",
+  "version": "3.0.8",
+  "windows_version": [
+    3,
+    0,
+    8,
+    0
+  ],
+  "build_id": "20261205T014100884973Z",
+  "built_at_utc": "2026-12-05T01:41:00+00:00",
+  "python_version": "3.12.6",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "source": {
+    "commit": "8ddadef6d4f1befff636f8abc95834bf87473950",
+    "branch": "backup/embeddingtest-local",
+    "dirty": true,
+    "working_tree_changes": [
+      "M application/runtime/bindings.py",
+      " M application/runtime/controller.py",
+      " M application/runtime/execution.py",
+      " M application/runtime/hardware.py",
+      " M releases/VERSION_HISTORY.txt",
+      " M releases/history.json",
+      " M releases/notes/3.0.8.json",
+      " M requirements.txt",
+      " M ui/i18n.py",
+      " M ui/shell/chrome.py",
+      " M ui/shell/main_window.py",
+      " M ui/tool_icons.py",
+      "?? application/runtime/motion.py",
+      "?? devices/m56_servo.py",
+      "?? outputs/",
+      "?? releases/builds/3.0.8/",
+      "?? services/automatic_motion.py",
+      "?? services/manual_motion.py",
+      "?? tests/test_automatic_motion.py",
+      "?? tests/test_foot_pedal_trigger.py",
+      "?? tests/test_manual_motion.py",
+      "?? ui/manual_motion_dialog.py"
+    ],
+    "source_sha256": "756eb53b99110b83d6947641ab91f370a1e5d4816aa0a1c96cd03b8634eae700",
+    "recent_commits": [
+      {
+        "commit": "8ddadef6d4f1befff636f8abc95834bf87473950",
+        "date": "2026-11-27T15:00:08+08:00",
+        "subject": "upgrade to V3.0.8"
+      },
+      {
+        "commit": "d178cbad084ca8257940df32ac917dd7634122b2",
+        "date": "2026-11-25T17:35:03+08:00",
+        "subject": "add new function in shapemodel for group search"
+      },
+      {
+        "commit": "f70ba832ff25f5e00813bca6fbdf7dae87a6baab",
+        "date": "2026-11-25T16:45:15+08:00",
+        "subject": "chore: stop tracking generated reports"
+      },
+      {
+        "commit": "437ef1ad7bbfb353154c11d792c24e2b416dcb7b",
+        "date": "2026-11-22T15:56:27+08:00",
+        "subject": "add yolon for class"
+      },
+      {
+        "commit": "555efd0368a46becffef3a4e530d393022c277c6",
+        "date": "2026-11-20T16:24:28+08:00",
+        "subject": "update"
+      },
+      {
+        "commit": "716079580e66e55b5bbafbecf2985a895566f062",
+        "date": "2026-10-10T09:39:38+08:00",
+        "subject": "backup"
+      },
+      {
+        "commit": "7c954e018c9c822fb06b92a65c270d2022b0e124",
+        "date": "2026-09-06T07:47:43+08:00",
+        "subject": "update 多针尖检测"
+      },
+      {
+        "commit": "a5c0b5ef26bc8b6d8c45022ec03c8635df39d7ec",
+        "date": "2026-09-05T18:00:47+08:00",
+        "subject": "针点检测和多针点检测"
+      },
+      {
+        "commit": "f9646ce4c04c5ebe972fa2de9d0ca0e9caaa4030",
+        "date": "2026-09-04T13:52:32+08:00",
+        "subject": "update mainlite"
+      },
+      {
+        "commit": "afdbd9ca94786841b7fe481f4f1a8c774ee70e38",
+        "date": "2026-08-31T16:07:17+08:00",
+        "subject": "Remove node_modules folder from repository"
+      },
+      {
+        "commit": "fe018c6d52f68d32d8deb2531ffaeb0f804be010",
+        "date": "2026-08-31T15:59:57+08:00",
+        "subject": "优化训练不重新匹配模板只根据ROI当前标注得训练,标注页面支持平移"
+      },
+      {
+        "commit": "fca649463fab3ebc591289e8610ec8b261e2e0fe",
+        "date": "2026-08-20T10:35:07+08:00",
+        "subject": "Remove BUG folder"
+      },
+      {
+        "commit": "90ce99ea2c5725e3db15422cba35152e7cf8d528",
+        "date": "2026-08-20T10:32:24+08:00",
+        "subject": "version 3.0.3"
+      },
+      {
+        "commit": "318798d2cdc82318096620f05b027c78ad77cd6b",
+        "date": "2026-08-18T10:22:35+08:00",
+        "subject": "三通道切换到两通道运行界面显示通道3的bug"
+      },
+      {
+        "commit": "a32e4f1719198c784052b93f34fce03f52fb39c5",
+        "date": "2026-08-11T11:11:37+08:00",
+        "subject": "optimize three cameras sequence"
+      },
+      {
+        "commit": "3b1317494b0b170b16c15dafc70d9ab6edc273a2",
+        "date": "2026-08-07T22:30:03+08:00",
+        "subject": "optimize multi cmeras"
+      },
+      {
+        "commit": "bf7841fc1bbb13b5657495a3268525e87e893072",
+        "date": "2026-08-07T13:44:30+08:00",
+        "subject": "optimize speed using chunk in CPU"
+      },
+      {
+        "commit": "2035a433bf7a41dd420d0f6f1aee80e9ae71e42b",
+        "date": "2026-08-07T10:36:28+08:00",
+        "subject": "fix open mvs and refresh time"
+      },
+      {
+        "commit": "14cb99a4d5422185cd09ee56a36a100cb64c56e3",
+        "date": "2026-08-06T22:47:19+08:00",
+        "subject": "add exception logs"
+      },
+      {
+        "commit": "15412f3102f07f21a1c37349367496a3db461d3e",
+        "date": "2026-08-06T20:15:23+08:00",
+        "subject": "optimize multi channels test"
+      }
+    ],
+    "previous_release_commit": "8ddadef6d4f1befff636f8abc95834bf87473950",
+    "changes_since_previous_release": []
+  },
+  "release_notes": {
+    "version": "3.0.8",
+    "date": "2026-11-27",
+    "changes": [
+      "可为不同 ROI 绑定定位组，分别配置模板搜索区域。",
+      "镜头矫正设置移入「工具」菜单。",
+      "统一设置窗口样式，精简标定和预览界面的操作提示。",
+      "切换语言后，「复制方案」按钮和镜头标定控件同步更新。",
+      "更新菜单、调试与运行入口、脚踏和相机触发按钮的图标。",
+      "运行页只显示当前产品启用的通道，并按原通道编号触发。",
+      "重启、重连或切换产品后仍保留 NG 锁，收到 NG 盒新的 DI2 上升沿才放行。",
+      "软件按更新要点逐条收录版本履历，同一项只记录一次。",
+      "版本说明修订后，已收录条目的摘要和详情会同步更新。",
+      "早期版本的改动按功能逐条展示，原有履历沿用原记录时间。",
+      "11 月 22 日 17:22 后的更新归入 V3.0.8。",
+      "新增工具菜单中的双轴手动调试，支持绝对位置小步与定点移动、使能和抱闸、cam1～cam4 点位示教、独立模拟模式及检测互锁。",
+      "双轴手动调试的选中通道以整行蓝底白字和亮色边框显示，失去焦点或刷新点位后保留选中提示。",
+      "取消选中通道单元格内的焦点细框，保留整行高亮与键盘选择功能。",
+      "产品可选择无轴原流程、模拟轴或实体双轴定位，按示教绝对位置逐通道到位采集并汇总与结果，异常中止；手动页关闭自动停止抱闸，自动流程重新使能后松闸。",
+      "运行页收到 DI_0 脚踏上升沿后，正常发起一次检测。",
+      "脚踏和 NG 盒按现场映射分别监听，缺少 NG 盒映射时仍可接收脚踏触发。"
+    ]
+  },
+  "recorded_at": "2026-12-05T10:00:13+08:00",
+  "release_folder": "C:\\Users\\goney\\Desktop\\MatchTemplate2\\EmbeddingTest\\artifacts\\packages\\pedal_legacy_io\\LC System V3.0.8",
+  "executable": {
+    "name": "LC System.exe",
+    "size_bytes": 68553613,
+    "sha256": "cb23644a533ce3966938470c59b1247dbdd91a0e6062bfb0633a1f1d25fad9c6"
+  }
+}

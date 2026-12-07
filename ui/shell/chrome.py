@@ -101,6 +101,7 @@ def build_menu_bar(window) -> None:
     for menu, name, slot in (
         (hardware_menu, "camera_tool", window.tool_page.open_camera_debug_dialog),
         (hardware_menu, "io_tool", window.tool_page.open_io_debug_dialog),
+        (hardware_menu, "manual_motion", window._show_manual_motion),
         (hardware_menu, "current_product_capture_plan", window.tool_page.open_current_product_capture_plan_dialog),
         (positioning_menu, "template_editor", window.tool_page.open_template_editor_dialog),
         (positioning_menu, "ncc_tool", window.tool_page.open_ncc_match_dialog),
@@ -505,6 +506,7 @@ def retranslate_shell_chrome(window) -> None:
         "embedding_analysis": "action.embedding_analysis",
         "baseline_debug": "action.baseline_debug",
         "current_product_capture_plan": "action.current_product_capture_plan",
+        "manual_motion": "action.manual_motion",
         "refresh_cameras": "action.refresh_cameras",
         "open_mvs": "action.open_mvs",
         "connect_camera": "action.connect_camera",

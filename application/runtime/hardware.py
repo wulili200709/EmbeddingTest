@@ -8,8 +8,6 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from PySide6 import QtCore
-
 from common.app_paths import packaged_embedding_test_root, packaged_repo_root
 from common.camera_roles import ROLE_TO_CAMERA_INDEX, camera_index_for_role
 from .capture_policy import DEFAULT_LIGHT_STABLE_MS
@@ -199,9 +197,17 @@ def _start_di_poller_if_available(runtime) -> None:
     if runtime._io_controller is None or runtime_controller_module.DiMonitor is None:
         return
     try:
+        configured = runtime._io_controller.mapping.di_names()
+        inputs = [name for name in ("foot_switch", "ng_box") if name in configured]
+        if "foot_switch" not in configured:
+            runtime.logAppended.emit("[IO] foot_switch is not mapped; pedal triggering is unavailable")
+        if "ng_box" not in configured:
+            runtime.logAppended.emit("[IO] ng_box is not mapped; NG-box confirmation is unavailable")
+        if not inputs:
+            return
         poller = runtime_controller_module.DiMonitor(
             runtime._io_controller,
-            input_names=["foot_switch", "ng_box"],
+            input_names=inputs,
             poll_interval_ms=20,
             debounce_ms=50,
         )
@@ -217,7 +223,7 @@ def _start_di_poller_if_available(runtime) -> None:
         runtime.logAppended.emit(f"[IO] failed to start foot-switch / NG-box DI monitor: {exc}")
         return
     runtime._di_poller = poller
-    runtime.logAppended.emit("[IO] foot-switch / NG-box DI2 monitor started")
+    runtime.logAppended.emit(f"[IO] DI monitor started: {', '.join(inputs)}")
 
 
 def _stop_di_poller(runtime) -> None:
@@ -233,12 +239,7 @@ def _stop_di_poller(runtime) -> None:
 
 def _on_foot_switch_rising(runtime, event) -> None:
     runtime.logAppended.emit(f"[foot-switch] rising edge detected: {event.name}")
-    QtCore.QMetaObject.invokeMethod(runtime, "_trigger_from_di", QtCore.Qt.QueuedConnection)
-
-
-@QtCore.Slot()
-def _trigger_from_di(runtime) -> None:
-    runtime.trigger()
+    runtime._footSwitchPressed.emit()
 
 
 def _find_nkio_config_path(runtime) -> Optional[Path]:

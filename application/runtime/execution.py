@@ -649,10 +649,10 @@ def _apply_capture_channel_camera_settings(runtime, channel: dict) -> None:
     device.apply_settings(settings)
 
 
-def _run_single_multi_light_trigger(runtime, requested_roles=None):
+def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cycle=None, channels_override=None):
     from . import controller as runtime_controller_module
 
-    channels = channels_for_roles(runtime, requested_roles)
+    channels = channels_for_roles(runtime, requested_roles) if channels_override is None else channels_override
     decision = runtime._scheduler.begin_precheck()
     if not decision.allowed:
         return None
@@ -670,6 +670,8 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None):
     started_at = time.perf_counter()
     camera_outcomes = {}
     try:
+        if motion_cycle is not None:
+            motion_cycle.start()
         runtime._tower_light_controller.enter_inspecting()
         try:
             runtime.logAppended.emit(
@@ -688,6 +690,9 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None):
             light_index = light_output_index(channel)
             virtual_index = camera_index_for_role(virtual_role, default=light_index)
 
+            if motion_cycle is not None:
+                motion_cycle.move_to(virtual_role)
+
             capture_t0 = time.perf_counter()
             light_prepared = False
             try:
@@ -699,9 +704,10 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None):
             except Exception:
                 pass
             try:
-                _apply_capture_channel_camera_settings(runtime, channel)
-                if hasattr(runtime._light_controller, "set_camera_light_mode"):
-                    runtime._light_controller.set_camera_light_mode(light_index, "board_io")
+                if not channel.get("preserve_camera_settings", False):
+                    _apply_capture_channel_camera_settings(runtime, channel)
+                    if hasattr(runtime._light_controller, "set_camera_light_mode"):
+                        runtime._light_controller.set_camera_light_mode(light_index, "board_io")
                 try:
                     runtime._light_controller.prepare_capture(light_index)
                     light_prepared = True
@@ -716,18 +722,24 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None):
                     stable_delay_ms = _channel_int(channel, "stable_delay_ms", 50)
                     if stable_delay_ms > 0 and requires_stable_delay:
                         time.sleep(stable_delay_ms / 1000.0)
+                    if motion_cycle is not None:
+                        motion_cycle.check_stationary()
                     runtime._scheduler.on_capture_started(virtual_index)
                     frame = runtime._frame_grab_service.capture_once(physical_role, timeout_ms=1000)
                 finally:
                     if light_prepared:
                         runtime._light_controller.finish_capture(light_index)
                 capture_ms = (time.perf_counter() - capture_t0) * 1000.0
+                if motion_cycle is not None:
+                    motion_cycle.check_stationary()
                 outcome = runtime._inspect_frame(
                     virtual_role,
                     frame,
                     physical_role=physical_role,
                 )
                 camera_outcomes[virtual_role] = replace(outcome, capture_ms=float(capture_ms))
+                if motion_cycle is not None:
+                    motion_cycle.check_stationary()
                 try:
                     runtime.logAppended.emit(
                         f"[runtime] single-multi-light {virtual_role} "
@@ -736,6 +748,8 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None):
                 except Exception:
                     pass
             except Exception as channel_exc:
+                if motion_cycle is not None:
+                    raise
                 capture_ms = (time.perf_counter() - capture_t0) * 1000.0
                 camera_outcomes[virtual_role] = runtime_controller_module.CameraInspectionOutcome(
                     role=virtual_role,
@@ -752,9 +766,14 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None):
                 except Exception:
                     pass
 
+        if motion_cycle is not None:
+            motion_cycle.finish()
+            motion_cycle.check()
         runtime._scheduler.on_inspecting_started()
         runtime._scheduler.on_aggregating_started()
-        final_ok = all(outcome.result == "OK" for outcome in camera_outcomes.values())
+        final_ok = (bool(camera_outcomes)
+                    and set(camera_outcomes) == {c["role"] for c in channels}
+                    and all(outcome.result == "OK" for outcome in camera_outcomes.values()))
         duration_ms = int((time.perf_counter() - started_at) * 1000.0)
         runtime._scheduler.on_completed(final_ok=final_ok)
         if final_ok:
@@ -767,6 +786,11 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None):
             duration_ms=duration_ms,
         )
     except Exception as exc:
+        if motion_cycle is not None:
+            try:
+                motion_cycle.finish()
+            except Exception as cleanup_exc:
+                exc = RuntimeError(f"{exc}；停止/抱闸失败：{cleanup_exc}")
         duration_ms = int((time.perf_counter() - started_at) * 1000.0)
         try:
             runtime.logAppended.emit(f"[runtime] single-multi-light error: {exc}")

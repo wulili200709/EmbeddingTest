@@ -46,6 +46,48 @@
     {
       "id": "version-history-cutoff", "time": "2026-11-27 14:53:51", "type": "修复",
       "summary": "版本履历归属", "details": "11 月 22 日 17:22 后的更新归入 V3.0.8。"
+    },
+    {
+      "id": "dual-axis-manual-teaching",
+      "time": "2026-11-27 16:05:35",
+      "type": "新增",
+      "summary": "双轴手动调试与点位示教",
+      "details": "新增工具菜单中的双轴手动调试，支持绝对位置小步与定点移动、使能和抱闸、cam1～cam4 点位示教、独立模拟模式及检测互锁。"
+    },
+    {
+      "id": "motion-point-selection-visibility",
+      "time": "2026-11-29 08:30:03",
+      "type": "优化",
+      "summary": "示教点位选中高亮",
+      "details": "双轴手动调试的选中通道以整行蓝底白字和亮色边框显示，失去焦点或刷新点位后保留选中提示。"
+    },
+    {
+      "id": "motion-point-focus-outline",
+      "time": "2026-11-29 08:34:08",
+      "type": "优化",
+      "summary": "示教通道焦点样式",
+      "details": "取消选中通道单元格内的焦点细框，保留整行高亮与键盘选择功能。"
+    },
+    {
+      "id": "optional-dual-axis-automatic-inspection",
+      "time": "2026-11-29 08:51:38",
+      "type": "新增",
+      "summary": "可选双轴逐点自动检测",
+      "details": "产品可选择无轴原流程、模拟轴或实体双轴定位，按示教绝对位置逐通道到位采集并汇总与结果，异常中止；手动页关闭自动停止抱闸，自动流程重新使能后松闸。"
+    },
+    {
+      "id": "foot-switch-trigger-dispatch",
+      "time": "2026-12-05 08:49:32",
+      "type": "修复",
+      "summary": "实体脚踏触发",
+      "details": "运行页收到 DI_0 脚踏上升沿后，正常发起一次检测。"
+    },
+    {
+      "id": "monitor-configured-pedal-input",
+      "time": "2026-12-05 09:40:22",
+      "type": "修复",
+      "summary": "旧版 I/O 配置的脚踏监听",
+      "details": "脚踏和 NG 盒按现场映射分别监听，缺少 NG 盒映射时仍可接收脚踏触发。"
     }
   ]
 }

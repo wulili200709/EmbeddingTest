@@ -12,6 +12,7 @@ from PySide6 import QtCore
 
 from common.camera_roles import CAMERA_ROLES, camera_index_for_role
 from . import bindings
+from .motion import request_motion_stop, try_motion_trigger
 from .capture_channels import (
     is_single_multi_light_mode,
     physical_connected_bindings,
@@ -205,6 +206,7 @@ class RuntimeController(QtCore.QObject):
     errorOccurred   = QtCore.Signal(str)           # → QMessageBox.critical
     infoOccurred    = QtCore.Signal(str)           # → QMessageBox.information
     ngBoxSignalChanged = QtCore.Signal(bool)
+    _footSwitchPressed = QtCore.Signal()
     _ngBoxEvent = QtCore.Signal(object)
     _triggerTaskFinished = QtCore.Signal(object, str)
 
@@ -225,11 +227,13 @@ class RuntimeController(QtCore.QObject):
         self._import_error = import_error
         self._release_password = release_password
         self._lock_on_ng = bool(lock_on_ng)
+        self._footSwitchPressed.connect(self.trigger, QtCore.Qt.QueuedConnection)
         self._ngBoxEvent.connect(self._on_ng_box_event, QtCore.Qt.QueuedConnection)
 
         self._frame_lock = threading.RLock()
         self._inspect_lock = threading.RLock()
         self._trigger_lock = threading.RLock()
+        self._axis_stop_requested = threading.Event()
         self._persistence_lock = threading.RLock()
         self._capture_config_lock = threading.RLock()
         self._capture_config_cache_signature: tuple[str, int, int] | None = None
@@ -355,6 +359,9 @@ class RuntimeController(QtCore.QObject):
         description: str,
     ) -> bool:
         with self._trigger_lock:
+            if getattr(self, "_manual_motion_active", False):
+                self.statusMessageChanged.emit("双轴手动调试中，请关闭调试窗口后运行检测")
+                return False
             executor = self._trigger_executor
             active = self._trigger_future
             if (
@@ -367,6 +374,9 @@ class RuntimeController(QtCore.QObject):
                 self.statusMessageChanged.emit("检测正在进行，请等待本轮完成")
                 return False
             self._set_busy(True)
+            axis_stop = getattr(self, "_axis_stop_requested", None)
+            if axis_stop is not None:
+                axis_stop.clear()
             try:
                 future = executor.submit(callback, *args)
             except Exception as exc:
@@ -415,6 +425,7 @@ class RuntimeController(QtCore.QObject):
         self._complete_trigger_task(future, description)
 
     def shutdown_trigger_worker(self, *, wait: bool = True) -> None:
+        request_motion_stop(self)
         with self._trigger_lock:
             self._accept_trigger_jobs = False
             executor = self._trigger_executor
@@ -667,8 +678,12 @@ class RuntimeController(QtCore.QObject):
 
     def disconnect(self, *, silent: bool = False, close_io: bool = True) -> None:
         """断开所有相机并释放运行链路资源。"""
+        request_motion_stop(self)
         self.wait_for_trigger_task()
         self._stop_di_poller()
+        axis_motion = getattr(self, "_axis_motion", None)
+        if axis_motion is not None and axis_motion.drives:
+            axis_motion.safe_close()
         if close_io:
             self._close_io_controller()
         if self._frame_grab_service is not None:
@@ -802,7 +817,10 @@ class RuntimeController(QtCore.QObject):
 
         original_precheck = getattr(self._runner, "precheck_callback", None)
         try:
-            if is_single_multi_light_mode(self):
+            motion_handled, outcome = try_motion_trigger(self, [role_text])
+            if motion_handled:
+                pass
+            elif is_single_multi_light_mode(self):
                 outcome = self._run_single_multi_light_trigger([role_text])
             else:
                 self._runner.precheck_callback = lambda: self._precheck_for_roles([role_text])
@@ -839,6 +857,7 @@ class RuntimeController(QtCore.QObject):
             active_roles=[role_text],
         )
 
+    @QtCore.Slot()
     def trigger(self) -> None:
         self._submit_trigger_task(
             self._run_trigger,
@@ -877,7 +896,10 @@ class RuntimeController(QtCore.QObject):
         self._update_status("开始执行脚踏触发链路")
 
         try:
-            if is_single_multi_light_mode(self):
+            motion_handled, outcome = try_motion_trigger(self, required_roles)
+            if motion_handled:
+                pass
+            elif is_single_multi_light_mode(self):
                 outcome = self._run_single_multi_light_trigger(required_roles)
             else:
                 outcome = self._runner.on_roles_trigger(required_roles)

@@ -16,7 +16,6 @@ _RUNTIME_CONTROLLER_BINDINGS = (
             "_start_di_poller_if_available",
             "_stop_di_poller",
             "_on_foot_switch_rising",
-            "_trigger_from_di",
             "_find_nkio_config_path",
             "_matching_runtime_roles_by_serial",
             "_apply_camera_settings_now",

@@ -294,6 +294,7 @@ class MainWindow(QtWidgets.QMainWindow):
             "lens_correction": "camera.edit_params",
             "current_product_capture_plan": "camera.edit_params",
             "io_tool": "io.debug",
+            "manual_motion": "io.debug",
             "template_editor": "template.edit_roi",
             "auto_region": "template.edit_roi",
             "margin_validation": "template.edit_params",
@@ -503,7 +504,11 @@ class MainWindow(QtWidgets.QMainWindow):
         if not self._require_permission("runtime.connect_camera", "断开相机"):
             return
         before = ", ".join(self.runtime_ctrl.connected_roles())
-        self.runtime_ctrl.disconnect()
+        try:
+            self.runtime_ctrl.disconnect()
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self, "轴状态待确认", f"停止或抱闸未完成：{exc}\n请进入双轴手动调试处理。")
+            return
         self._audit_event(module="运行", action="断开相机", before_value=before)
 
     def _connect_runtime_cameras(self, bindings) -> None:
@@ -750,6 +755,10 @@ class MainWindow(QtWidgets.QMainWindow):
         store = CameraSettingsStore(self.session.camera_settings_path)
         serials = {role: store.serial_for_role(role) for role in roles}
         open_lens_correction_settings(self, self.session.product_dir, roles, serials)
+
+    def _show_manual_motion(self) -> None:
+        from ui.manual_motion_dialog import open_manual_motion
+        open_manual_motion(self)
 
     def _build_status_bar(self) -> None:
         _build_shell_status_bar(self)
@@ -1374,7 +1383,12 @@ class MainWindow(QtWidgets.QMainWindow):
         if worker is not None and worker.isRunning():
             worker.wait()
             self._engine_warmup_thread = None
-        self.runtime_ctrl.disconnect(silent=True)
+        try:
+            self.runtime_ctrl.disconnect(silent=True)
+        except Exception as exc:
+            QtWidgets.QMessageBox.warning(self, "轴状态待确认", f"停止或抱闸未完成，暂不退出：{exc}\n请进入双轴手动调试处理。")
+            event.ignore()
+            return
         self.runtime_ctrl.shutdown_persistence(wait=True)
         shutdown_runtime_camera_logging()
         self._close_mvs()

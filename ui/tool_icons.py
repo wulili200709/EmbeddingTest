@@ -3,6 +3,7 @@ from PySide6 import QtCore, QtGui, QtSvg
 
 
 _DRAWINGS = {
+    "manual_motion": '<path d="M4 20V4m0 0-3 3m3-3 3 3M4 20h16m0 0-3-3m3 3-3 3M9 15l8-8"/><rect x="10" y="10" width="4" height="4"/>',
     # Menu bar
     "file": '<path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h6"/>',
     "view": '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
