@@ -207,8 +207,12 @@ def build_camera_debug_page(
         tr("debug.grab_to_test"),
     )
     owner.btn_debug_grab_once.setStyleSheet(compact_btn)
-    owner.btn_debug_grab_once.clicked.connect(owner._grab_debug_camera_once)
+    owner.btn_debug_grab_once.clicked.connect(lambda: owner._grab_debug_camera_once(training=False))
     cam_tb_layout.addWidget(owner.btn_debug_grab_once)
+    owner.btn_debug_grab_train = QtWidgets.QPushButton(tr("debug.grab_to_train"))
+    owner.btn_debug_grab_train.setStyleSheet(compact_btn)
+    owner.btn_debug_grab_train.clicked.connect(lambda: owner._grab_debug_camera_once(training=True))
+    cam_tb_layout.addWidget(owner.btn_debug_grab_train)
 
     cam_tb_layout.addSpacing(12)
     owner.btn_debug_save_image = QtWidgets.QPushButton(
@@ -234,6 +238,7 @@ def build_camera_debug_page(
     cam_sb_layout.setContentsMargins(10, 0, 10, 0)
     owner.lbl_debug_camera_status = QtWidgets.QLabel(tr("debug.camera_status_unscanned"))
     owner.lbl_debug_camera_status.setWordWrap(False)
+    owner.lbl_debug_camera_status.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Preferred)
     owner.lbl_debug_camera_status.setStyleSheet(f"color:{text_dim};font-size:11px;")
     cam_sb_layout.addWidget(owner.lbl_debug_camera_status)
     cam_center_vbox.addWidget(cam_statusbar)

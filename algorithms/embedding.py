@@ -531,11 +531,27 @@ def _load_image_rgb(img_path: str) -> Image.Image:
 @dataclass
 class _ImageRoiContext:
     img_path: str
-    image: Image.Image
+    # File inputs are RGB. Camera arrays keep their original BGR/gray layout
+    # until a crop is requested. Never write into the shared camera frame.
+    image: Image.Image | np.ndarray
     width: int
     height: int
-    image_np: Optional[np.ndarray]
     shape_by_label: dict[str, dict]
+
+    def crop_rgb(self, x: int, y: int, w: int, h: int, mask: Optional[np.ndarray]) -> Image.Image:
+        if isinstance(self.image, np.ndarray):
+            region = self.image[y:y + h, x:x + w]
+            if region.dtype == np.uint8:
+                # copyTo allocates a new crop and zeros pixels outside the polygon.
+                if mask is not None:
+                    region = cv2.copyTo(region, mask)
+                return _image_from_bgr_array(region)
+            crop = _image_from_bgr_array(region)
+        else:
+            crop = self.image.crop((x, y, x + w, y + h))
+        if mask is not None:
+            return Image.fromarray(cv2.copyTo(np.asarray(crop), mask))
+        return crop
 
 
 def _build_image_roi_context(img_path: str, *, require_shapes: bool) -> _ImageRoiContext:
@@ -558,7 +574,6 @@ def _build_image_roi_context(img_path: str, *, require_shapes: bool) -> _ImageRo
         image=image,
         width=width,
         height=height,
-        image_np=None,
         shape_by_label=shape_by_label,
     )
 
@@ -583,8 +598,10 @@ def _build_array_roi_context(
     *,
     shape_by_label: dict[str, dict],
 ) -> _ImageRoiContext:
-    image = _image_from_bgr_array(image_bgr)
-    width, height = image.size
+    image = np.asarray(image_bgr)
+    if image.ndim not in (2, 3):
+        raise ValueError(f"unsupported image shape: {image.shape!r}")
+    height, width = image.shape[:2]
     normalized_shapes = {
         str(label or ""): dict(shape)
         for label, shape in dict(shape_by_label or {}).items()
@@ -595,7 +612,6 @@ def _build_array_roi_context(
         image=image,
         width=width,
         height=height,
-        image_np=None,
         shape_by_label=normalized_shapes,
     )
 
@@ -620,36 +636,24 @@ def _resolve_roi_image(
     label_name: str = "roi",
     roi_xywh: Optional[Tuple[int, int, int, int]] = None,
 ) -> Image.Image:
-    roi_img: Optional[Image.Image] = None
+    mask = None
     if roi_xywh is None:
         shape = context.shape_by_label.get(label_name)
-        if shape and str(shape.get("shape_type", "rectangle")) == "polygon":
+        if shape is None:
+            if context.img_path:
+                raise RuntimeError(f"Label '{label_name}' not found in {labelme_json_of_image(context.img_path)}")
+            raise RuntimeError(f"Label '{label_name}' not found in runtime ROI shapes")
+        x, y, w, h = _shape_bbox_xywh(shape, width=context.width, height=context.height)
+        if cv2 is not None and shape.get("shape_type") == "polygon":
             points = np.asarray(shape.get("points", []), dtype=np.float32)
-            if points.shape[0] >= 3 and cv2 is not None:
-                x, y, w, h = _shape_bbox_xywh(shape, width=context.width, height=context.height)
-                if context.image_np is None:
-                    context.image_np = np.array(context.image)
-                crop = context.image_np[y : y + h, x : x + w].copy()
-                rel_points = np.round(points - np.array([[x, y]], dtype=np.float32)).astype(np.int32)
+            if points.shape[0] >= 3:
+                polygon = np.round(points - np.array([[x, y]], dtype=np.float32)).astype(np.int32)
                 mask = np.zeros((h, w), dtype=np.uint8)
-                cv2.fillPoly(mask, [rel_points], 255)
-                crop[mask == 0] = 0
-                roi_img = Image.fromarray(crop)
-            else:
-                x, y, w, h = _shape_bbox_xywh(shape, width=context.width, height=context.height)
-        else:
-            if shape is None:
-                if context.img_path:
-                    raise RuntimeError(f"Label '{label_name}' not found in {labelme_json_of_image(context.img_path)}")
-                raise RuntimeError(f"Label '{label_name}' not found in runtime ROI shapes")
-            x, y, w, h = _shape_bbox_xywh(shape, width=context.width, height=context.height)
+                cv2.fillPoly(mask, [polygon], 255)
     else:
-        x, y, w, h = roi_xywh
+        x, y, w, h = clamp_roi_xywh(*roi_xywh, W=context.width, H=context.height)
 
-    if roi_img is None:
-        x, y, w, h = clamp_roi_xywh(x, y, w, h, W=context.width, H=context.height)
-        roi_img = context.image.crop((x, y, x + w, y + h))
-    return roi_img
+    return context.crop_rgb(x, y, w, h, mask)
 
 
 @torch.no_grad()

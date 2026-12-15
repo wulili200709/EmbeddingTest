@@ -8,6 +8,7 @@ from ui.runtime import RuntimeModePage
 from ui.tool_icons import tool_icon
 
 from .support import BrandBannerWidget, shell_icon
+from .motion_bar import MotionBar
 
 
 SP = QtWidgets.QStyle.StandardPixmap
@@ -117,6 +118,8 @@ def build_main_window_ui(window) -> None:
     window.lbl_workspace_hint = QtWidgets.QLabel()
     window.lbl_workspace_hint.hide()
 
+    window.motion_bar = MotionBar(window)
+    content_layout.addWidget(window.motion_bar)
     window.main_pages = QtWidgets.QStackedWidget()
     content_layout.addWidget(window.main_pages, 1)
     outer.addWidget(content, 1)

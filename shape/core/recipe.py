@@ -252,7 +252,7 @@ class ShapeRecipe:
 
 
 def _product_dir_for_recipe_file(path: Path) -> str:
-    if path.parent.parent.name.lower() in {"shape", "line2dup"}:
+    if path.parent.parent.name.lower() in {"shape", "shape_gradient", "line2dup"}:
         return str(path.parent.parent.parent)
     return str(path.parent)
 

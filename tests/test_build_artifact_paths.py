@@ -48,7 +48,8 @@ if ([System.IO.Path]::GetFileName($arguments[0]) -eq 'generate_seed_audit_db.py'
     exit 0
 }
 if ($arguments[0] -eq '-m' -and $arguments[1] -eq 'PyInstaller') {
-    $spec = [System.IO.Path]::GetFileName($arguments[-1])
+    if ($arguments -contains '--reuse' -and $env:LC_PATH_TEST_REJECT -eq '1') { exit 42 }
+    $spec = [System.IO.Path]::GetFileName(($arguments | Where-Object { $_ -like '*.spec' }))
     $name = if ($spec -eq 'LC_System_Lite.spec') { 'LC System Lite' } elseif ($spec -eq 'LC_System.spec') { 'LC System' } else { throw "Unexpected spec: $spec" }
     $stage = Join-Path (Get-ArgumentValue '--distpath') $name
     $metadata = Join-Path $stage 'EmbeddingTest'
@@ -127,7 +128,7 @@ class BuildArtifactPathTests(unittest.TestCase):
             self.assertFalse(root.exists(), "Resolving paths must not write directories")
             self.assertFalse(absolute.exists())
 
-    def exercise_build(self, edition: str, override_kind: str = "default"):
+    def exercise_build(self, edition: str, override_kind: str = "default", *, cache="", archive=False):
         with tempfile.TemporaryDirectory() as directory:
             temporary = Path(directory)
             root = temporary / "project with spaces"
@@ -135,6 +136,10 @@ class BuildArtifactPathTests(unittest.TestCase):
             for name in ("build_py312.ps1", "build_lite_py312.ps1", "tools/package_release.ps1"):
                 shutil.copy2(ROOT / name, root / name)
             (root / "VERSION").write_text("9.8.7\n", encoding="utf-8")
+            if cache:
+                index = root / "artifacts/build/full/LC_System/release-cache.json"
+                index.parent.mkdir(parents=True)
+                index.write_text("{}", encoding="utf-8")
             driver = temporary / "NKDIOLC_SDK/Lib/x64/WinRing0x64.sys"
             driver.parent.mkdir(parents=True)
             driver.write_bytes(b"fixture driver")
@@ -153,13 +158,17 @@ class BuildArtifactPathTests(unittest.TestCase):
             version = "8.7.6" if output_arg else "9.8.7"
             build_script = root / ("build_lite_py312.ps1" if edition == "lite" else "build_py312.ps1")
             invoke = (
-                f"& {ps_quote(build_script)} -PythonExe {ps_quote(fake_python)} -SkipArchive"
+                f"& {ps_quote(build_script)} -PythonExe {ps_quote(fake_python)}"
+                + (" -SkipArchive" if edition == "lite" or output_arg else "")
+                + (" -Archive" if archive else "")
+                + (" -FullRebuild" if cache == "force" else "")
                 + (f" -OutputPath {ps_quote(output_arg)} -Version {ps_quote(version)}" if output_arg else "")
             )
             wrapper = temporary / "exercise.ps1"
             wrapper.write_text(
                 "$ErrorActionPreference = 'Stop'\n"
                 f"$env:LC_PATH_TEST_CALLS = {ps_quote(calls_path)}\n"
+                f"$env:LC_PATH_TEST_REJECT = '{int(cache == 'stale')}'\n"
                 "$env:LC_SYSTEM_VERSION_FILE = 'before-version'\n"
                 "$env:LC_SYSTEM_VERSION_INFO = 'before-resource'\n"
                 "$env:LC_SYSTEM_BUILD_MANIFEST = 'before-manifest'\n"
@@ -173,8 +182,10 @@ class BuildArtifactPathTests(unittest.TestCase):
             self.run_powershell(wrapper, cwd=temporary)
             calls = [json.loads(line) for line in calls_path.read_text(encoding="utf-8-sig").splitlines()]
             builds = [call for call in calls if call["arguments"][:2] == ["-m", "PyInstaller"]]
-            self.assertEqual(len(builds), 1)
-            build = builds[0]
+            expected = ["--reuse", "--clean"] if cache == "stale" else ["--reuse" if cache == "hit" else "--clean"]
+            self.assertEqual([[a for a in call["arguments"] if a in {"--reuse", "--clean"}] for call in builds],
+                             [[a] for a in expected])
+            build = builds[-1]
             arguments = build["arguments"]
             self.assertEqual(Path(arguments[arguments.index("--distpath") + 1]), dist)
             self.assertEqual(Path(arguments[arguments.index("--workpath") + 1]), root / "artifacts/build" / edition)
@@ -187,7 +198,7 @@ class BuildArtifactPathTests(unittest.TestCase):
             release = dist / f"{name} V{version}"
             self.assertTrue((release / f"{name}.exe").is_file())
             self.assertFalse((dist / name).exists(), "Publishing should move the staging folder")
-            self.assertFalse(list(dist.glob("*.zip")), "-SkipArchive must retain its behavior")
+            self.assertEqual(len(list(dist.glob("*.zip"))), int(archive))
             recorder_calls = [call for call in calls if Path(call["arguments"][0]).name == "record_release.py"]
             self.assertEqual(len(recorder_calls), 1, "Release history invocation must be preserved")
             if edition == "full":
@@ -202,6 +213,11 @@ class BuildArtifactPathTests(unittest.TestCase):
 
     def test_full_default_pipeline_with_stub_python(self):
         self.exercise_build("full")
+
+    def test_full_cache_and_rebuild_switches(self):
+        for mode in ("hit", "stale", "force"):
+            with self.subTest(mode=mode):
+                self.exercise_build("full", cache=mode, archive=mode == "force")
 
     def test_lite_default_pipeline_with_stub_python(self):
         self.exercise_build("lite")

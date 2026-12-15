@@ -10,6 +10,7 @@ from typing import Dict, List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from common.localization_methods import SHAPE_METHODS
 from common.algorithm_codes import learning_backbone_storage_code
 from ncc import locator as ncc_locator
 from shape.core import locator as shape_locator
@@ -46,7 +47,7 @@ def _predict_image(
     match_ms: Optional[float] = None
     method_getter = getattr(tool_page, "loc_method_for_role", None)
     method = method_getter(camera_role) if callable(method_getter) else tool_page.loc_method
-    if method == "shape":
+    if method in SHAPE_METHODS:
         recipe = tool_page.shape_recipe_for_role(camera_role)
         ref_image = tool_page.ref_image
         if recipe is not None and recipe.reference_image and os.path.exists(recipe.reference_image):
@@ -55,6 +56,7 @@ def _predict_image(
             recipe is not None and has_bound_localization_groups(recipe)
         ):
             run = shape_locator.autogen_roi_json_from_shape_timed(
+                method=method,
                 tgt_img_path=path,
                 ref_img_path=ref_image,
                 product_dir=tool_page.session.product_dir,

@@ -25,6 +25,36 @@ class RecordingOrt:
 
 
 class EmbeddingBatchPreprocessTests(unittest.TestCase):
+    def test_frame_only_converts_requested_pixels_and_keeps_original_mask(self):
+        rng = np.random.default_rng(87)
+        frame = rng.integers(0, 256, (191, 237, 4), dtype=np.uint8)
+        shape = {"shape_type": "polygon", "points": [[-2.5, 5], [39.5, 27], [8, 51]]}
+        labels = ["tri", "override", "tri"]
+        for source in (frame[:, :, :3], frame[::2, ::-1], frame[:, :, 0]):
+            with self.subTest(shape=source.shape):
+                source.setflags(write=False)
+                before = source.copy()
+                # Independent reference: convert the full frame and mask the crop as before.
+                rgb = np.array(embedding._image_from_bgr_array(source))
+                poly = rgb[5:51, :42].copy()
+                if embedding.cv2 is not None:
+                    mask = np.zeros((46, 42), dtype=np.uint8)
+                    points = np.array([[-2, 0], [40, 22], [8, 46]], dtype=np.int32)
+                    embedding.cv2.fillPoly(mask, [points], 255)
+                    poly[mask == 0] = 0
+                crops = [Image.fromarray(poly), Image.fromarray(rgb[-9:, -12:]), Image.fromarray(poly)]
+                runner = RecordingOrt()
+                h, w = source.shape[:2]
+                with patch.object(embedding, "_image_from_bgr_array", wraps=embedding._image_from_bgr_array) as convert:
+                    embedding.embed_batch_from_array(
+                        source, runner, labels, shape_by_label={"tri": shape},
+                        roi_xywhs=[None, (w - 12, h - 9, 50, 50), None], device="cpu",
+                    )
+                sizes = [c.args[0].shape[:2] for c in convert.call_args_list]
+                self.assertEqual(sizes, [(46, 42), (9, 12), (46, 42)])
+                np.testing.assert_array_equal(source, before)
+                np.testing.assert_array_equal(runner.batch, embedding._preprocess_roi_batch(crops, runner))
+
     def test_camera_rgb_conversion_preserves_pixels_for_strided_color_and_gray(self):
         rng=np.random.default_rng(12)
         image=rng.integers(0,256,(91,137,4),dtype=np.uint8)

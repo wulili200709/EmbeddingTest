@@ -31,6 +31,10 @@ import algorithms.lazy_api as qr_core
 from common.camera_roles import CAMERA_ROLES, DEFAULT_CAMERA_ROLE, configured_camera_roles
 from common.algorithm_codes import learning_backbone_storage_code
 from common import labelme_io
+from common.localization_methods import (
+    SUPPORTED_LOC_METHODS as SUPPORTED_LOC_MODES,
+    normalize_loc_method as _normalize_loc_method,
+)
 
 from infrastructure.camera_settings_store import (
     CameraSettingsStore,
@@ -72,7 +76,7 @@ from ui.debug.tool_page.camera_roles import (
     normalize_camera_role as _normalize_camera_role,
     selected_image_list_camera_role as _selected_image_list_camera_role,
 )
-from ui.debug.tool_page.debug_camera_runtime import DebugCameraPreviewThread
+from ui.debug.tool_page.debug_io_flow import finish_lamp_test
 from ui.debug.tool_page.sample_annotation_dialog import _SampleAnnotationPreviewDialog
 from ui.debug.tool_page.roi_annotation_controller import RoiAnnotationController
 from ui.debug.tool_page.product_session_controller import ProductSessionController
@@ -91,9 +95,9 @@ from ui.i18n import language_code, tr
 from ui.roi_overlay_colors import is_roi_label
 
 
-SUPPORTED_LOC_MODES = ["shape", "ncc"]
 LOC_METHOD_TRANSLATION_KEYS = {
     "shape": "action.template_editor",
+    "shape_gradient": "action.gradient_tool",
     "ncc": "action.ncc_tool",
 }
 SUPPORTED_SHAPES = ["rect", "polygon"]
@@ -108,15 +112,6 @@ ROI_OVERLAY_PALETTE = [
 
 def _pixmap_from_path(path: str) -> QtGui.QPixmap:
     return QtGui.QPixmap(path)
-
-
-def _normalize_loc_method(method: object, *, default: str = "shape") -> str:
-    value = str(method or "").strip().lower()
-    if value == "line2dup":
-        value = "shape"
-    if value in SUPPORTED_LOC_MODES:
-        return value
-    return default if default in SUPPORTED_LOC_MODES else "shape"
 
 
 def _loc_method_display_name(method: object) -> str:
@@ -147,6 +142,7 @@ class ToolPage(QtWidgets.QWidget):
     productDeleteRequested = QtCore.Signal(str)
     sessionClearRequested = QtCore.Signal()
     sessionLoaded = QtCore.Signal()
+    currentRoleChanged = QtCore.Signal(str)
     inspectionItemsChanged = QtCore.Signal()
     roiGeometryChanged = QtCore.Signal()
     debugCameraConnectRequested = QtCore.Signal(str)
@@ -196,8 +192,9 @@ class ToolPage(QtWidgets.QWidget):
         self._debug_camera_manager = None
         self._debug_frame_grab_service = None
         self._debug_camera_infos: List[object] = []
-        self._debug_preview_thread: Optional[DebugCameraPreviewThread] = None
+        self._debug_preview = None
         self._debug_io_controller = None
+        self._debug_lamp_panel = None
         self._runtime_io_controller = None
         self._runtime_io_ready = False
         self._runtime_io_status_detail = "IO not initialized"
@@ -305,6 +302,7 @@ class ToolPage(QtWidgets.QWidget):
             ("btn_debug_disconnect_camera", tr("debug.disconnect")),
             ("btn_debug_live_preview", tr("debug.live_preview")),
             ("btn_debug_grab_once", tr("debug.grab_to_test")),
+            ("btn_debug_grab_train", tr("debug.grab_to_train")),
             ("btn_debug_save_image", tr("debug.save_image")),
             ("chk_debug_digital_shift_enable", tr("debug.enable")),
             ("btn_debug_read_camera_settings", tr("debug.read_camera_params")),
@@ -312,6 +310,8 @@ class ToolPage(QtWidgets.QWidget):
             ("btn_debug_open_io", tr("debug.open_io_debug")),
             ("btn_debug_close_io", tr("debug.close_io_debug")),
             ("btn_debug_refresh_io", tr("debug.refresh_dido")),
+            ("btn_debug_io_labels", tr("debug.edit_io_labels")),
+            ("btn_debug_lamp_auto", tr("debug.lamp_test.restore")),
         ):
             widget = getattr(self, attr, None)
             if widget is not None:
@@ -516,9 +516,7 @@ class ToolPage(QtWidgets.QWidget):
             dialog.retranslate_ui()
         self._retranslate_tool_dialogs()
         if hasattr(self, "lbl_debug_di_snapshot") and getattr(self, "_debug_io_controller", None) is None:
-            self.lbl_debug_di_snapshot.setText(tr("debug.di_disconnected"))
-            self.lbl_debug_do_snapshot.setText(tr("debug.do_disconnected"))
-            self.lbl_debug_io_mapping_summary.setText(tr("debug.mapping_not_loaded"))
+            self._reset_debug_io_panels()
         self._sync_footer()
 
     def _tool_dialog_title(self, key: str) -> str:
@@ -597,6 +595,8 @@ class ToolPage(QtWidgets.QWidget):
     def _set_loc_method_for_role(self, camera_role: object, method: object, *, sync_combo: bool = True) -> None:
         role = _normalize_camera_role(camera_role or self.current_camera_role()) or "cam1"
         value = _normalize_loc_method(method)
+        if value != self.loc_method_for_role(role):
+            self._shape_recipes_by_role.pop(role, None)
         self._loc_methods_by_role[role] = value
         if role == self.current_camera_role():
             self.loc_method = value
@@ -675,7 +675,7 @@ class ToolPage(QtWidgets.QWidget):
 
     def shape_paths_for_role(self, camera_role: object = None):
         role = _normalize_camera_role(camera_role or self.current_camera_role()) or "cam1"
-        return self.session.shape_paths_for_role(role)
+        return shape_locator.product_paths(self.session.product_dir, role, self.loc_method_for_role(role))
 
     def load_shape_recipe_for_role(
         self,
@@ -692,7 +692,7 @@ class ToolPage(QtWidgets.QWidget):
                 recipe = None
             else:
                 try:
-                    recipe = shape_locator.load_recipe_for_product(self.session.product_dir, role)
+                    recipe = shape_locator.load_recipe_for_product(self.session.product_dir, role, self.loc_method_for_role(role))
                 except Exception:
                     recipe = None
             self._shape_recipes_by_role[role] = recipe
@@ -710,12 +710,11 @@ class ToolPage(QtWidgets.QWidget):
 
     def shape_model_path_for_role(self, camera_role: object = None) -> str:
         role = _normalize_camera_role(camera_role or self.current_camera_role()) or "cam1"
-        paths = self.shape_paths_for_role(role)
-        return shape_locator.resolved_model_path_for_product(self.session.product_dir, role)
+        return shape_locator.resolved_model_path_for_product(self.session.product_dir, role, self.loc_method_for_role(role))
 
     def shape_recipe_path_for_role(self, camera_role: object = None) -> str:
         role = _normalize_camera_role(camera_role or self.current_camera_role()) or "cam1"
-        return shape_locator.resolved_recipe_path_for_product(self.session.product_dir, role)
+        return shape_locator.resolved_recipe_path_for_product(self.session.product_dir, role, self.loc_method_for_role(role))
 
     def _selected_image_list_camera_role(self) -> str:
         return _selected_image_list_camera_role(self)
@@ -828,6 +827,7 @@ class ToolPage(QtWidgets.QWidget):
 
         if previous != normalized:
             self._clear_image_view_for_role_switch()
+            self.currentRoleChanged.emit(normalized)
         self.loc_method = self.loc_method_for_role(normalized)
         self._sync_loc_combo()
         self._apply_current_role_recipe_state()
@@ -990,9 +990,12 @@ class ToolPage(QtWidgets.QWidget):
         self._show_tool_dialog(
             "io_debug",
             self.io_debug_page,
-            size=(900, 480),
+            size=(1080, 560),
         )
         self._apply_runtime_io_debug_state()
+
+    def open_gradient_template_dialog(self) -> None:
+        self._open_shape_template_page(method="shape_gradient")
 
     def open_template_editor_dialog(self) -> None:
         self._open_shape_template_page()
@@ -1067,7 +1070,13 @@ class ToolPage(QtWidgets.QWidget):
         if self.lite_mode or not hasattr(self, "btn_debug_open_io"):
             return
         has_permission = getattr(self.window(), "_has_permission", None)
-        if callable(has_permission) and not has_permission("io.debug"):
+        allowed = not callable(has_permission) or has_permission("io.debug")
+        self.btn_debug_io_labels.setEnabled(allowed)
+        if not allowed or not self._runtime_io_ready or self._debug_io_controller is not self._runtime_io_controller:
+            finish_lamp_test(self)
+        if not allowed:
+            self._debug_io_timer.stop()
+            self._reset_debug_io_panels()
             self.btn_debug_open_io.setEnabled(False)
             self.btn_debug_close_io.setEnabled(False)
             self.btn_debug_refresh_io.setEnabled(False)
@@ -1083,7 +1092,7 @@ class ToolPage(QtWidgets.QWidget):
             self._debug_io_uses_runtime_controller = True
             self._debug_io_timer.start()
             self.btn_debug_open_io.setEnabled(False)
-            self.btn_debug_close_io.setEnabled(False)
+            self.btn_debug_close_io.setEnabled(True)
             self.btn_debug_refresh_io.setEnabled(True)
             self.lbl_debug_io_mapping_summary.setToolTip(self._runtime_io_status_detail)
             self._refresh_debug_io_snapshot()
@@ -1093,9 +1102,7 @@ class ToolPage(QtWidgets.QWidget):
             self._debug_io_timer.stop()
             self._debug_io_controller = None
             self._debug_io_uses_runtime_controller = False
-            self.lbl_debug_di_snapshot.setText(tr("debug.di_disconnected"))
-            self.lbl_debug_do_snapshot.setText(tr("debug.do_disconnected"))
-            self.lbl_debug_io_mapping_summary.setText(tr("debug.mapping_not_loaded"))
+        self._reset_debug_io_panels()
 
         self.btn_debug_open_io.setEnabled(True)
         self.btn_debug_close_io.setEnabled(self._debug_io_controller is not None and not self._debug_io_uses_runtime_controller)

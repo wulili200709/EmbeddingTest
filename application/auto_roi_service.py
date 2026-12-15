@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Iterable, List, Mapping, Optional
 
 import algorithms.lazy_api as qr_core
+from common.localization_methods import SHAPE_METHODS
 from common import labelme_io
 from common.app_logging import get_app_logger
 from ncc import locator as ncc_locator
@@ -74,7 +75,7 @@ def validate_autogen_reference(
 ) -> AutoRoiValidation:
     method = str(method or "").strip().lower()
     ref_image = str(ref_image or "").strip()
-    if method == "shape":
+    if method in SHAPE_METHODS:
         if shape_model_path and not os.path.exists(shape_model_path):
             return AutoRoiValidation(
                 ok=False,
@@ -176,8 +177,9 @@ def run_auto_roi_batch(
         if progress is not None:
             progress(f"{index}/{total} {os.path.basename(path)}")
         try:
-            if method == "shape":
+            if method in SHAPE_METHODS:
                 run = shape_locator.autogen_roi_json_from_shape_timed(
+                    method=method,
                     tgt_img_path=path,
                     ref_img_path=str(ref_image or ""),
                     product_dir=str(product_dir or ""),

@@ -851,6 +851,17 @@ class AuditStore:
             pending = [row for row in rows if existing.get(row[0]) != (row[3], row[4])]
             if pending:
                 for key, recorded_at, version, summary, details, _, _ in pending:
+                    # Development builds synced some 3.0.9 changes under 3.0.8 before the version bump.
+                    if version == "V3.0.9" and key not in existing:
+                        old_key = "3.0.8/" + key.removeprefix("3.0.9/")
+                        if old_key in existing:
+                            conn.execute(
+                                """UPDATE software_versions SET source_key=?, version=?, software_version='3.0.9'
+                                   WHERE source_key=? AND created_at=? AND version='V3.0.8'
+                                     AND operator='系统' AND software_version='3.0.8'
+                                     AND NOT EXISTS(SELECT 1 FROM software_versions WHERE source_key=?)""",
+                                (key, version, old_key, recorded_at, key),
+                            )
                     if key in previous_text and key not in existing:
                         # Adopt only the exact original entry, preserving its ID, operator and version context.
                         conn.execute(

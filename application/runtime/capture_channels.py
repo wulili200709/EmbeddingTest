@@ -103,6 +103,21 @@ def enabled_single_multi_light_channels(runtime) -> list[dict[str, Any]]:
     return [channel.to_mapping() for channel in plan.channels_for_roles()]
 
 
+def shared_camera_channels(channels):
+    """First active channel for each physical camera used at multiple points."""
+    first = {}
+    shared = {}
+    for channel in channels:
+        role = str(channel.get("physical_role", "")).strip()
+        if not role or not channel.get("enabled", True) or channel.get("preserve_camera_settings"):
+            continue
+        if role in first:
+            shared[role] = first[role]
+        else:
+            first[role] = channel
+    return shared
+
+
 def active_runtime_roles(runtime) -> list[str]:
     plan = runtime_capture_plan(runtime)
     if not plan.uses_channel_mapping:

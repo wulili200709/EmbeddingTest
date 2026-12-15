@@ -7,13 +7,13 @@ import unittest
 from pathlib import Path
 
 
-PROJECT_DIR = Path(__file__).resolve().parents[1]
+PROJECT_DIR = Path(__file__).resolve().parents[2]
 if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(PROJECT_DIR))
 
 
 from application.product_session import ProductSession, SessionData
-from application.runtime_controller import (
+from application.runtime.capture_policy import (
     RUNTIME_CAPTURE_POLICY_ALL,
     RUNTIME_CAPTURE_POLICY_NG_ONLY,
     delete_capture_artifacts,
@@ -102,12 +102,15 @@ class RuntimeCapturePolicyTest(unittest.TestCase):
             image_path = product_dir / "debug_capture" / "cam1.png"
             image_path.parent.mkdir(parents=True, exist_ok=True)
             image_path.write_bytes(b"png")
+            training_path = image_path.with_name("cam2_debug_cam_20261215_105952_727130.png")
+            training_path.write_bytes(b"png")
 
             session.save_session(SessionData(runtime_capture_policy=RUNTIME_CAPTURE_POLICY_ALL))
-            session.save_session(SessionData(test_files=[str(image_path)]))
+            session.save_session(SessionData(train_files=[str(training_path)], test_files=[str(image_path)]))
 
             raw = json.loads(Path(session.session_json).read_text(encoding="utf-8"))
             self.assertEqual(raw["runtime_capture_policy"], RUNTIME_CAPTURE_POLICY_ALL)
+            self.assertEqual(raw["train_files"], [f"debug_capture/{training_path.name}"])
             self.assertEqual(raw["test_files"], ["debug_capture/cam1.png"])
 
     def test_session_stores_relative_image_paths(self) -> None:

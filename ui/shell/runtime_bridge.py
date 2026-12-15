@@ -149,6 +149,11 @@ def startup_auto_connect_runtime_cameras(window, *, import_error) -> None:
     if import_error is not None:
         window._startup_runtime_auto_connect_done = True
         return
+    if getattr(window.runtime_ctrl, "_manual_motion_active", False):
+        # Teaching may be opening a camera on its worker. Don't wait for its
+        # device lock or rebuild the runner from this GUI timer.
+        QtCore.QTimer.singleShot(1000, window._startup_auto_connect_runtime_cameras)
+        return
     if window.runtime_ctrl.connected_roles():
         window._startup_runtime_auto_connect_done = True
         return

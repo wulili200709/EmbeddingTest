@@ -7,6 +7,7 @@ from typing import List, Optional
 
 from PySide6 import QtWidgets
 
+from common.localization_methods import SHAPE_METHODS
 from common import labelme_io
 from common.app_logging import get_app_logger
 
@@ -97,7 +98,7 @@ def _autogen_roi_for_images(
     role = self.current_camera_role() if camera_role is None else str(camera_role)
     method_getter = getattr(self, "loc_method_for_role", None)
     method = method_getter(role) if callable(method_getter) else self.loc_method
-    if method == "shape":
+    if method in SHAPE_METHODS:
         try:
             recipe = self.shape_recipe_for_role(role, force_reload=True)
             if role == self.current_camera_role():
@@ -105,7 +106,7 @@ def _autogen_roi_for_images(
         except Exception as exc:
             QtWidgets.QMessageBox.warning(self, "Info", f"Failed to load template recipe: {exc}")
             return
-        if recipe.reference_image and os.path.exists(recipe.reference_image):
+        if recipe is not None and recipe.reference_image and os.path.exists(recipe.reference_image):
             ref_image = recipe.reference_image
             if self.ref_image != ref_image:
                 if role == self.current_camera_role():
@@ -121,7 +122,7 @@ def _autogen_roi_for_images(
             ref_image=ref_image,
             shape_model_path=self.shape_model_path_for_role(role),
             shape_labels=labels,
-            reference_regions=recipe.reference_regions,
+            reference_regions=recipe.reference_regions if recipe is not None else None,
         )
     elif method == "ncc":
         labels = self._ncc_output_labels(role)

@@ -26,6 +26,7 @@ _DRAWINGS = {
     "current_product_capture_plan": '<path d="M7 3v18M11 6h9m-9 6h6m-6 6h9"/><path d="M4 6h3m-3 6h3m-3 6h3"/>',
     "positioning": '<circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/>',
     "template_editor": '<path d="M3 17 6 5l7 4 5-3 3 12-9-2z"/><circle cx="6" cy="5" r="1.5"/><circle cx="18" cy="6" r="1.5"/>',
+    "gradient_tool": '<path d="M3 17 6 5l7 4 5-3 3 12-9-2zM7 14l4-4m0 0v3m0-3H8"/>',
     "ncc_tool": '<rect x="3" y="3" width="12" height="12" rx="1"/><path d="M9 3v12M3 9h12m4 10 3 3"/><circle cx="16" cy="16" r="4"/>',
     "auto_region": '<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><rect x="7" y="8" width="10" height="8" rx="1"/>',
     "algo": '<path d="M3 3v17h18M6 15l4-5 4 2 5-7"/>',
@@ -45,6 +46,7 @@ _DRAWINGS = {
     "keep_ng_only": '<path d="M3 4h18l-7 8v7l-4 2v-9z"/><path d="m17 14 5 5m0-5-5 5"/>',
     "tower_light": '<rect x="8" y="2.5" width="8" height="14" rx="2"/><path d="M8 7h8m-8 5h8m-4 5v4m-5 0h10"/>',
     "foot_trigger": '<path d="M3 18h18v3H3zM5 15l12-9 3 5-8 4zM6 3v6m-3-3 3 3 3-3"/>',
+    "stop_axes": '<circle cx="12" cy="12" r="10"/><rect x="8" y="8" width="8" height="8" fill="#ff9696" stroke="none"/>',
     "password_release": '<rect x="4" y="10" width="15" height="11" rx="2"/><path d="M9 10V7a4 4 0 0 1 8 0m-9 8 2 2 5-5"/>',
     "change_release_password": '<circle cx="7" cy="8" r="4"/><path d="m10 11 8 8h3v-3l-2-2h-2v-2h-2M6 7h.1"/>',
 

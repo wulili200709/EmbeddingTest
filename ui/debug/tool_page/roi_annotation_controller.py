@@ -9,6 +9,7 @@ from common.camera_roles import normalize_camera_role
 from common.path_utils import product_relative_path, resolve_product_path
 from common.safe_io import atomic_write_json, backup_path_for, load_json_with_backup
 from ui.i18n import tr
+from ui.roi_overlay_colors import is_roi_label
 from ui.debug.tool_page.roi_geometry_cache import RoiGeometryCache
 
 
@@ -146,7 +147,7 @@ class RoiAnnotationController:
                 item_role != role
                 or not bool(getattr(item, "enabled", True))
                 or is_measurement_tool_algorithm(getattr(item, "algorithm_code", ""))
-                or not label.lower().startswith("roi")
+                or not is_roi_label(label)
                 or label in seen
             ):
                 continue

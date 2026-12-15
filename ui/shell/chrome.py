@@ -5,6 +5,7 @@ from pathlib import Path
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from algorithms.lazy_api import is_ready as is_qr_core_ready
+from application.runtime.motion import request_motion_stop
 from ui.i18n import LANG_EN, LANG_ZH, language_code, set_language, tr
 from ui.tool_icons import tool_icon
 
@@ -104,6 +105,7 @@ def build_menu_bar(window) -> None:
         (hardware_menu, "manual_motion", window._show_manual_motion),
         (hardware_menu, "current_product_capture_plan", window.tool_page.open_current_product_capture_plan_dialog),
         (positioning_menu, "template_editor", window.tool_page.open_template_editor_dialog),
+        (positioning_menu, "gradient_tool", window.tool_page.open_gradient_template_dialog),
         (positioning_menu, "ncc_tool", window.tool_page.open_ncc_match_dialog),
         (positioning_menu, "auto_region", window.tool_page.open_template_match_dialog),
         (algo_menu, "margin_validation", window.tool_page.open_margin_validation_tool),
@@ -176,6 +178,9 @@ def build_menu_bar(window) -> None:
     path_menu = QtWidgets.QMenu(tr("menu.path"), window)
     if runtime_menu.actions():
         runtime_menu.removeAction(runtime_menu.actions()[-1])
+    window.act_stop_axes = runtime_menu.addAction(tool_icon("stop_axes"), tr("action.stop_axes"))
+    window.act_stop_axes.setVisible(False)
+    window.act_stop_axes.triggered.connect(lambda: request_motion_stop(window.runtime_ctrl))
 
     path_menu.setStyleSheet(menu_style)
     act_open_system_root = path_menu.addAction(
@@ -325,6 +330,7 @@ def build_menu_bar(window) -> None:
             "disconnect_camera": runtime_menu.actions()[3],
             "tower_light": runtime_menu.actions()[5],
             "foot_trigger": runtime_menu.actions()[7],
+            "stop_axes": window.act_stop_axes,
             "password_release": runtime_menu.actions()[8],
             "change_release_password": runtime_menu.actions()[9],
             "open_system_root": path_menu.actions()[0],
@@ -401,6 +407,8 @@ def build_status_bar(window) -> None:
 
 def switch_workspace(window, workspace: str) -> None:
     is_runtime = workspace == "runtime"
+    if not is_runtime:
+        window.runtime_ctrl.set_axis_runtime_workspace(False)
     window.btn_workspace_debug.setChecked(not is_runtime)
     window.btn_workspace_runtime.setChecked(is_runtime)
     window.main_pages.setCurrentWidget(window.runtime_page if is_runtime else window.tool_page)
@@ -410,6 +418,7 @@ def switch_workspace(window, workspace: str) -> None:
         window.lbl_status_workspace.setText(tr("status.workspace", workspace=tr("workspace.runtime")))
         runtime_message = window._activate_runtime_workspace()
         window.runtime_ctrl.refresh_all_status(tr("status.runtime_switched"))
+        window.runtime_ctrl.set_axis_runtime_workspace(True)
         if runtime_message:
             window._bottom_status_bar.showMessage(runtime_message, 3000)
         return
@@ -500,6 +509,7 @@ def retranslate_shell_chrome(window) -> None:
         "camera_tool": "action.camera_tool",
         "io_tool": "action.io_tool",
         "template_editor": "action.template_editor",
+        "gradient_tool": "action.gradient_tool",
         "ncc_tool": "action.ncc_tool",
         "auto_region": "action.auto_region",
         "margin_validation": "action.margin_validation",
@@ -513,6 +523,7 @@ def retranslate_shell_chrome(window) -> None:
         "disconnect_camera": "action.disconnect_camera",
         "tower_light": "action.tower_light",
         "foot_trigger": "action.foot_trigger",
+        "stop_axes": "action.stop_axes",
         "password_release": "action.password_release",
         "change_release_password": "action.change_release_password",
         "open_system_root": "action.open_system_root",

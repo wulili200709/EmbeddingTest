@@ -69,6 +69,7 @@ class Match:
     refined_fitness: Optional[float] = None
     refined_rmse: Optional[float] = None
     refined_quad: Optional[List[Tuple[float, float]]] = None
+    roi_transform: Optional[np.ndarray] = None  # Template-local pixels to scene pixels.
 
 
 @dataclass
@@ -1333,6 +1334,9 @@ def decode_png_base64(data: str, flags: int = cv2.IMREAD_UNCHANGED) -> Optional[
 
 
 def detector_to_dict(detector: ShapeLikeDetector) -> Dict[str, Any]:
+    from .gradient_detector import GradientDetector
+    if isinstance(detector, GradientDetector):
+        return detector.to_model()
     classes: Dict[str, Any] = {}
     for class_id in detector.class_ids():
         metas = detector.class_meta.get(class_id, [])
@@ -1464,6 +1468,9 @@ def _expand_single_level_template(
 
 def detector_from_dict(data: Dict[str, Any]) -> ShapeLikeDetector:
     model_format = str(data.get("format", "")).strip()
+    if model_format == "shape_gradient_model_v1":
+        from .gradient_detector import GradientDetector
+        return GradientDetector.from_model(data)
     if model_format == "line2dup_like_model_v1":
         raise ValueError("Model format line2dup_like_model_v1 is no longer supported. Recreate the model as v2.")
     if model_format not in {"shape_like_model_v2", "line2dup_like_model_v2"}:
@@ -1581,7 +1588,7 @@ def detector_from_dict(data: Dict[str, Any]) -> ShapeLikeDetector:
 
 
 def _product_dir_for_model_file(path: Path) -> str:
-    if path.parent.parent.name.lower() in {"shape", "line2dup"}:
+    if path.parent.parent.name.lower() in {"shape", "shape_gradient", "line2dup"}:
         return str(path.parent.parent.parent)
     return str(path.parent)
 
@@ -1631,6 +1638,8 @@ def load_detector_model(model_path: str) -> ShapeLikeDetector:
 
 
 def match_quad(detector: ShapeLikeDetector, match: Match) -> List[Tuple[float, float]]:
+    if match.refined_quad:
+        return [(float(x), float(y)) for x, y in match.refined_quad]
     corners = _template_display_quad(
         detector,
         match.class_id,
@@ -1639,8 +1648,6 @@ def match_quad(detector: ShapeLikeDetector, match: Match) -> List[Tuple[float, f
         int(match.x),
         int(match.y),
     )
-    if match.refined_quad:
-        return [(float(x), float(y)) for x, y in match.refined_quad]
     if match.refined_transform is not None:
         return [_apply_affine_transform_point(match.refined_transform, x, y) for x, y in corners]
     return corners

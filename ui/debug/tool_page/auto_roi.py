@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from typing import List, Tuple
 
+from common.localization_methods import SHAPE_METHODS, SUPPORTED_LOC_METHODS
 from common import labelme_io
 from application.auto_roi_service import missing_roi_files as service_missing_roi_files
 
@@ -41,7 +42,7 @@ def _loc_output_labels(tool_page, camera_role=None) -> List[str]:
     method = (
         method_getter(camera_role) if callable(method_getter) else getattr(tool_page, "loc_method", "shape")
     )
-    if method == "shape":
+    if method in SHAPE_METHODS:
         return tool_page._shape_output_labels(camera_role)
     if method == "ncc":
         return tool_page._ncc_output_labels(camera_role)
@@ -61,7 +62,7 @@ def _reload_inspection_items(tool_page) -> None:
     labels = tool_page._loc_output_labels(current_role)
     display_names_by_label = {}
     model_ready = True
-    if method == "shape":
+    if method in SHAPE_METHODS:
         specs = inspection_item_specs_from_shape_recipe(tool_page.shape_recipe)
         display_names_by_label = {
             str(spec.get("roi_label", "")).strip(): str(spec.get("display_name", "")).strip()
@@ -136,7 +137,7 @@ def _clear_roi_labels_for_paths(tool_page, paths: List[str], camera_role=None) -
     method_getter = getattr(tool_page, "loc_method_for_role", None)
     method = method_getter(camera_role) if callable(method_getter) else getattr(tool_page, "loc_method", "shape")
     prefer_stale_only = bool(
-        method in {"shape", "ncc"}
+        method in SUPPORTED_LOC_METHODS
         and getattr(tool_page, "chk_only_missing", None) is not None
         and tool_page.chk_only_missing.isChecked()
     )

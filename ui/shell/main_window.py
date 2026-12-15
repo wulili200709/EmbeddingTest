@@ -108,7 +108,7 @@ from ui.window_common import (
 from ui.i18n import set_language, tr
 # Test-stage switch:
 # False = NG 后不锁定，可直接继续下一次测试
-# True  = NG 后锁定，等待 DI2 上升沿确认入盒后自动解锁
+# True  = NG 后锁定，等待本机 NG 盒输入确认入盒后自动解锁
 AUTO_SHOW_RELEASE_DIALOG_ON_NG = True  # default; config/runtime_mode_settings.json overrides this at startup
 
 
@@ -207,6 +207,7 @@ class MainWindow(QtWidgets.QMainWindow):
         # ── 信号连接 ───────────────────────────────────────────────────
         self._connect_signals()
         self._build_menu_bar()
+        self.motion_bar.stopAvailableChanged.connect(self.act_stop_axes.setVisible)
         self._build_status_bar()
         self._sync_permission_ui()
 
@@ -296,6 +297,7 @@ class MainWindow(QtWidgets.QMainWindow):
             "io_tool": "io.debug",
             "manual_motion": "io.debug",
             "template_editor": "template.edit_roi",
+            "gradient_tool": "template.edit_roi",
             "auto_region": "template.edit_roi",
             "margin_validation": "template.edit_params",
             "embedding_analysis": "template.edit_params",
@@ -703,7 +705,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self._runtime_mode_settings = merged
 
     def _connect_signals(self) -> None:
-        self.runtime_ctrl.ngBoxSignalChanged.connect(self.runtime_page.set_ng_box_signal)
+        self.motion_bar.bind()
+        if self.runtime_ctrl.io_profile == "axis":
+            self.runtime_page.axis_panel_mode = True
+            self.runtime_page.btn_simulate_foot.hide()
+            for role in CAMERA_ROLES:
+                getattr(self.runtime_page, f"btn_trigger_{role}").hide()
+        self._on_ng_box_signal(False)
+        self.runtime_ctrl.ngBoxSignalChanged.connect(self._on_ng_box_signal)
         # ToolPage → MainWindow（跨组件协调）
         self.tool_page.productChangeRequested.connect(self._on_product_change_request)
         self.tool_page.productDeleteRequested.connect(self._on_product_delete_request)
@@ -817,6 +826,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def retranslate_ui(self) -> None:
         _retranslate_shell_chrome(self)
+        self.motion_bar.render()
         if hasattr(self, "runtime_page"):
             self.runtime_page.retranslate_ui()
         if hasattr(self, "tool_page") and hasattr(self.tool_page, "retranslate_ui"):
@@ -917,6 +927,8 @@ class MainWindow(QtWidgets.QMainWindow):
             self.runtime_page.set_configured_camera_roles(roles)
         if hasattr(self, "tool_page"):
             self.tool_page.set_configured_camera_roles(roles)
+        if hasattr(self, "runtime_ctrl"):
+            self.motion_bar.reload()
 
     def _set_algorithm_engine_status(self, text: str, *, tooltip: str = "") -> None:
         legacy_keys = {
@@ -1237,9 +1249,13 @@ class MainWindow(QtWidgets.QMainWindow):
             self._runtime_physical_camera_bindings(selected_serials)
         )
 
+    @QtCore.Slot(bool)
+    def _on_ng_box_signal(self, active: bool) -> None:
+        self.runtime_page.set_ng_box_signal(active, self.runtime_ctrl.ng_box_input)
+
     def _show_release_dialog(self) -> None:
         if self.runtime_ctrl.requires_ng_box_confirmation():
-            self.runtime_ctrl.infoOccurred.emit("请将 NG 产品放入 NG 盒，等待 DI2 上升沿自动解锁")
+            self.runtime_ctrl.infoOccurred.emit(self.runtime_ctrl.ng_box_prompt())
             return
         if not self._require_permission("runtime.release_ng", "NG放行"):
             return
@@ -1255,9 +1271,9 @@ class MainWindow(QtWidgets.QMainWindow):
     def _on_runtime_trigger_result(self, result: str, _detail: str) -> None:
         if str(result).strip().upper() != "NG":
             return
-        if not self._auto_show_release_dialog_on_ng:
+        if not self.runtime_ctrl.requires_ng_box_confirmation():
             return
-        self._bottom_status_bar.showMessage("NG：请将产品放入 NG 盒，等待 DI2 上升沿解锁")
+        self._bottom_status_bar.showMessage(self.runtime_ctrl.ng_box_prompt())
 
     # ------------------------------------------------------------------
     # 跨组件协调（ToolPage 请求 → 先处理运行链路 → 再委托 ToolPage）

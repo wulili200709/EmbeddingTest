@@ -1,0 +1,128 @@
+{
+  "nkio_config_path": "",
+  "nkio_dll_path": "",
+  "wiring_verified": false,
+  "axis_trigger_mode": "start_then_pedal",
+  "di": {
+    "foot_switch": {
+      "channel": 0,
+      "active_high": true
+    },
+    "ng_box": {
+      "channel": 1,
+      "active_high": true
+    },
+    "machine_on": {
+      "channel": 2,
+      "active_high": true
+    },
+    "machine_off": {
+      "channel": 3,
+      "active_high": false
+    },
+    "safety_ok": {
+      "channel": 5,
+      "active_high": true
+    },
+    "curtain_clear": {
+      "channel": 6,
+      "active_high": true
+    }
+  },
+  "do": {
+    "tower_red": {
+      "channel": 0,
+      "active_high": false
+    },
+    "tower_green": {
+      "channel": 1,
+      "active_high": false
+    },
+    "tower_blue": {
+      "channel": 2,
+      "active_high": false
+    },
+    "light_cam1": {
+      "channel": 3,
+      "active_high": false
+    },
+    "run_led": {
+      "channel": 5,
+      "active_high": false
+    },
+    "reset_led": {
+      "channel": 7,
+      "active_high": false
+    },
+    "buzzer": {
+      "channel": 8,
+      "active_high": false
+    },
+    "stop_led": {
+      "channel": 9,
+      "active_high": false
+    }
+  },
+  "panel_labels": {
+    "DI0": {
+      "zh_CN": "脚踏信号",
+      "en_US": "Foot pedal"
+    },
+    "DI1": {
+      "zh_CN": "NG BOX 信号",
+      "en_US": "NG box"
+    },
+    "DI2": {
+      "zh_CN": "绿钮启动",
+      "en_US": "Green start"
+    },
+    "DI3": {
+      "zh_CN": "红钮停止",
+      "en_US": "Red stop"
+    },
+    "DI4": {
+      "zh_CN": "空",
+      "en_US": "Spare"
+    },
+    "DI5": {
+      "zh_CN": "Safety OK",
+      "en_US": "Safety OK"
+    },
+    "DI6": {
+      "zh_CN": "光栅无遮挡",
+      "en_US": "Curtain clear"
+    },
+    "DO0": {
+      "zh_CN": "灯带红",
+      "en_US": "Red light strip"
+    },
+    "DO1": {
+      "zh_CN": "灯带绿",
+      "en_US": "Green light strip"
+    },
+    "DO2": {
+      "zh_CN": "灯带蓝",
+      "en_US": "Blue light strip"
+    },
+    "DO3": {
+      "zh_CN": "光源",
+      "en_US": "Camera light"
+    },
+    "DO5": {
+      "zh_CN": "按钮盒绿灯",
+      "en_US": "Green panel lamp"
+    },
+    "DO7": {
+      "zh_CN": "按钮盒蓝灯",
+      "en_US": "Blue panel lamp"
+    },
+    "DO8": {
+      "zh_CN": "蜂鸣器",
+      "en_US": "Buzzer"
+    },
+    "DO9": {
+      "zh_CN": "按钮盒红灯",
+      "en_US": "Red panel lamp"
+    }
+  }
+}

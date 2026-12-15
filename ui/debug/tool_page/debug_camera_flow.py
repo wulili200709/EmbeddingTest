@@ -2,23 +2,20 @@
 
 from __future__ import annotations
 
-import os
 import time
 from contextlib import contextmanager, nullcontext
-from datetime import datetime
+from functools import partial
+from pathlib import Path
 from typing import Iterator
 
-import cv2
-from PySide6 import QtCore, QtGui, QtWidgets
+from PySide6 import QtCore, QtWidgets
 
-from infrastructure.camera_settings_store import hik_settings_kwargs_from_mapping
 from ui.debug.tool_page.debug_camera_runtime import (
-    DebugCameraPreviewThread,
+    MAX_PENDING_SAVES,
+    preview_service,
     FrameGrabService,
     HikCameraManager,
     HikCameraSettings,
-    frame_to_bgr_image,
-    qimage_from_hik_frame,
 )
 from ui.i18n import tr
 
@@ -27,17 +24,18 @@ _DEBUG_CAMERA_LIGHT_OUTPUT_NAMES = tuple(f"light_cam{index}" for index in range(
 
 
 @contextmanager
-def _temporary_debug_camera_light(io_controller, light_index: int) -> Iterator[None]:
+def _temporary_debug_camera_light(io_controller, light_index: int, *, shared=False) -> Iterator[None]:
     """Select one capture light, then restore every camera light to its prior state."""
+    outputs = ("light_cam1",) if shared else _DEBUG_CAMERA_LIGHT_OUTPUT_NAMES
     previous_states = {
         name: bool(io_controller.read_output(name))
-        for name in _DEBUG_CAMERA_LIGHT_OUTPUT_NAMES
+        for name in outputs
     }
     try:
         io_controller.set_outputs(
             {
                 name: index == int(light_index)
-                for index, name in enumerate(_DEBUG_CAMERA_LIGHT_OUTPUT_NAMES, start=1)
+                for index, name in enumerate(outputs, start=1)
             }
         )
         yield
@@ -115,28 +113,151 @@ def _toggle_debug_camera_preview(self, checked: bool) -> None:
     self._stop_debug_camera_preview()
 
 
+class _DebugPreview:
+    """Present frames from the same worker used for dual-axis teaching."""
+
+    def __init__(self, page):
+        self.page = page
+        self.service = preview_service(page)
+        self.live = False
+        self.future = None
+        self.shot = None
+        self.connecting = None
+        self.saves = {}
+        self.timer = QtCore.QTimer(page)
+        self.timer.setInterval(35)
+        self.timer.timeout.connect(self.tick)
+
+    def connect(self, role, physical_role, serial, channel):
+        page = self.page
+        self.connecting = (role, physical_role, serial, page.session.product_dir)
+        self.future = self.service.connect(
+            page._debug_frame_grab_service, page._camera_settings_store,
+            physical_role, serial, debug=True, channel=channel,
+        )
+        page.camera_debug_page.setEnabled(False)
+        page._set_debug_camera_status(f"正在连接 {serial}…")
+        self.timer.start()
+
+    def finish_connect(self, *, cancel=False):
+        page = self.page
+        role, physical_role, serial, product_dir = self.connecting
+        future = self.future
+        self.future = self.connecting = None
+        page.camera_debug_page.setEnabled(True)
+        try:
+            camera, _ = future.result()
+            if (cancel or product_dir != page.session.product_dir
+                    or role != page._selected_debug_camera_role()
+                    or serial != page._selected_debug_camera_serial()):
+                camera.close_all()
+                page._set_debug_camera_status("已取消相机连接")
+                return
+            page._save_debug_role_binding(role, serial)
+            page._refresh_debug_camera_settings()
+        except Exception as exc:
+            page._set_debug_camera_status(f"连接失败 · {exc}")
+            page._set_debug_preview_placeholder("相机连接失败，请检查设备后重试")
+            return
+        page._set_debug_preview_placeholder("相机已连接，可实时预览或拍照")
+        page._set_debug_camera_status(f"已连接 {role} · 物理相机 {physical_role} · {serial}")
+        page.debugCameraConnected.emit(physical_role, serial)
+
+    def snap(self, grab, role, training):
+        if self.shot or len(self.saves) >= MAX_PENDING_SAVES:
+            return
+        directory = Path(self.page.session.product_dir) / "debug_capture"
+        # A pending live frame needs no display. The serial queue finishes it first.
+        self.shot = (role, training)
+        self.future = self.service.frame(grab, role=role, directory=directory)
+        self.page.btn_debug_grab_once.setEnabled(False)
+        self.page.btn_debug_grab_train.setEnabled(False)
+        self.timer.start()
+
+    def collect_frame(self, *, display):
+        future, shot = self.future, self.shot
+        self.future = self.shot = None
+        role, training = shot or (None, False)
+        try:
+            image, path, save = future.result()
+        except Exception as exc:
+            self.page._set_debug_camera_status(f"取图失败 · {exc}")
+            return
+        if save is not None:
+            self.saves[save] = (path, training)
+        if display and (role is None or role == self.page._selected_debug_camera_role()):
+            self.page._show_debug_preview_image(image)
+            if save is not None:
+                self.page._set_debug_camera_status(f"{role} 已取图，正在保存…")
+
+    def collect_saves(self, *, wait=False):
+        saved = {}
+        for save, (path, training) in tuple(self.saves.items()):
+            if not wait and not save.done():
+                continue
+            del self.saves[save]
+            role, state, message = self.service.finish_save(self.page, save, path, training=training)
+            self.page._set_debug_camera_status(message)
+            self.page.lbl_status.setText(f"{state} · {path.name}")
+            self.page.lbl_status.setToolTip(message)
+            if role:
+                saved[role] = (str(path), training)
+        if saved:
+            self.page._refresh_lists()
+            latest = saved.get(self.page.current_camera_role())
+            if latest and not wait:
+                self.page.sample_list_controller.show_capture(latest[0], training=latest[1])
+        ready = not self.shot and len(self.saves) < MAX_PENDING_SAVES
+        self.page.btn_debug_grab_once.setEnabled(ready)
+        self.page.btn_debug_grab_train.setEnabled(ready)
+
+    def tick(self):
+        if self.future is not None and self.future.done():
+            if self.connecting:
+                self.finish_connect()
+            else:
+                self.collect_frame(display=True)
+        self.collect_saves()
+        if self.live and self.future is None:
+            camera = self.page._debug_frame_grab_service
+            self.future = self.service.frame(partial(camera.capture_once, "debug", timeout_ms=300))
+        if self.future is None and not self.saves:
+            self.timer.stop()
+
+    def stop(self):
+        self.live = False
+        if self.connecting:
+            self.finish_connect(cancel=True)
+        elif self.future is not None:
+            self.collect_frame(display=False)
+        self.collect_saves()
+        if not self.saves:
+            self.timer.stop()
+
+
+def _preview(page):
+    if page._debug_preview is None:
+        page._debug_preview = _DebugPreview(page)
+    return page._debug_preview
+
+
 def _start_debug_camera_preview(self) -> None:
-    if self._debug_frame_grab_service is None or "debug" not in self._debug_frame_grab_service.roles():
+    if self._debug_camera_device() is None:
         self._set_debug_preview_running(False)
         QtWidgets.QMessageBox.information(self, "Camera Debug", "Connect the debug camera first")
         return
-    self._stop_debug_camera_preview()
-    worker = DebugCameraPreviewThread(self._debug_frame_grab_service, self)
-    worker.frameReady.connect(self._on_debug_preview_frame_ready)
-    worker.errorOccurred.connect(self._on_debug_preview_error)
-    worker.finished.connect(self._on_debug_preview_finished)
-    self._debug_preview_thread = worker
+    preview = _preview(self)
+    preview.live = True
     self._set_debug_preview_running(True)
     self._set_debug_preview_placeholder("Starting live preview...")
-    worker.start()
     self._set_debug_camera_status("Live preview running")
+    preview.timer.start()
+    preview.tick()
 
 
 def _stop_debug_camera_preview(self, *, clear_view: bool = True) -> None:
-    worker = self._debug_preview_thread
-    self._debug_preview_thread = None
-    if worker is not None:
-        worker.stop()
+    if self._debug_preview is not None:
+        self._debug_preview.stop()
     device = self._debug_camera_device()
     if device is not None:
         try:
@@ -148,25 +269,9 @@ def _stop_debug_camera_preview(self, *, clear_view: bool = True) -> None:
         self._set_debug_preview_placeholder(tr("debug.preview_closed"))
 
 
-@QtCore.Slot(QtGui.QImage)
-def _on_debug_preview_frame_ready(self, image: QtGui.QImage) -> None:
-    self._show_debug_preview_image(image)
-
-
-@QtCore.Slot(str)
-def _on_debug_preview_error(self, message: str) -> None:
-    self._set_debug_camera_status(f"Live preview error: {message}")
-
-
-@QtCore.Slot()
-def _on_debug_preview_finished(self) -> None:
-    if self._debug_preview_thread is not None:
-        return
-    self._set_debug_preview_running(False)
-
-
 def _set_debug_camera_status(self, message: str) -> None:
     self.lbl_debug_camera_status.setText(f"Camera status: {message}")
+    self.lbl_debug_camera_status.setToolTip(message)
 
 
 def _ensure_debug_camera_services(self) -> bool:
@@ -263,35 +368,9 @@ def _connect_debug_camera(self) -> None:
     role = self._selected_debug_camera_role()
     physical_role = self._debug_physical_camera_role(role)
     channel = self._debug_capture_channel_for_role(role)
+    self._stop_debug_camera_preview()
     self.debugCameraConnectRequested.emit(serial)
-    try:
-        saved_settings = dict(
-            self._camera_settings_store.load_for_role(physical_role, serial=serial) or {}
-        )
-        if channel:
-            saved_settings["exposure_time_us"] = float(channel.get("exposure_time_us", 5000.0) or 5000.0)
-            saved_settings["gain"] = float(channel.get("gain", 0.0) or 0.0)
-            saved_settings["light_source_mode"] = "board_io"
-        settings = {
-            "debug": HikCameraSettings(
-                **hik_settings_kwargs_from_mapping(
-                    saved_settings,
-                    default_trigger_mode="continuous",
-                )
-            )
-        }
-        self._debug_frame_grab_service.open_bound_cameras({"debug": serial}, settings_by_role=settings)
-    except Exception as exc:
-        QtWidgets.QMessageBox.critical(self, "Camera Debug", f"Failed to connect debug camera: {exc}")
-        self._set_debug_camera_status(f"Connection failed: {exc}")
-        return
-    self._save_debug_role_binding(role, serial)
-    self._refresh_debug_camera_settings()
-    self._set_debug_preview_placeholder("Debug camera connected; live preview is available")
-    self._set_debug_camera_status(
-        f"Connected {role} (physical {physical_role}) debug camera: {serial}"
-    )
-    self.debugCameraConnected.emit(physical_role, serial)
+    _preview(self).connect(role, physical_role, serial, channel)
 
 
 def _disconnect_debug_camera_requested(self) -> None:
@@ -409,7 +488,7 @@ def _apply_debug_camera_settings(self, *, quiet: bool = False) -> bool:
     return True
 
 
-def _grab_debug_camera_once(self) -> None:
+def _grab_debug_camera_once(self, *, training=False) -> None:
     if self._debug_frame_grab_service is None or "debug" not in self._debug_frame_grab_service.roles():
         QtWidgets.QMessageBox.information(self, "Camera Debug", "Connect the debug camera first")
         return
@@ -432,6 +511,7 @@ def _grab_debug_camera_once(self) -> None:
 
     light_index = None
     io_controller = getattr(self, "_debug_io_controller", None) or getattr(self, "_runtime_io_controller", None)
+    shared = getattr(self.runtime_controller(), "io_profile", None) == "axis"
     if channel:
         if io_controller is None or not bool(getattr(io_controller, "is_open", False)):
             QtWidgets.QMessageBox.information(
@@ -441,48 +521,17 @@ def _grab_debug_camera_once(self) -> None:
             )
             self._set_debug_camera_status("Mapped light source requires an open DI/DO connection")
             return
-        light_index = self._debug_capture_light_index(role)
-    capture_light_context = (
-        _temporary_debug_camera_light(io_controller, light_index)
-        if light_index is not None
-        else nullcontext()
-    )
-    try:
-        with capture_light_context:
-            if light_index is not None:
-                stable_delay_ms = max(0, int(float(channel.get("stable_delay_ms", 50) or 50)))
-                if stable_delay_ms:
-                    time.sleep(stable_delay_ms / 1000.0)
-            frame = self._debug_frame_grab_service.capture_once("debug", timeout_ms=1000)
-    except Exception as exc:
-        QtWidgets.QMessageBox.critical(self, "Camera Debug", f"Capture failed: {exc}")
-        self._set_debug_camera_status(f"Capture failed: {exc}")
-        return
-    try:
-        self._show_debug_preview_image(qimage_from_hik_frame(frame))
-    except Exception:
-        pass
+        light_index = 1 if shared else self._debug_capture_light_index(role)
+    stable_delay_ms = max(0, int(float(channel.get("stable_delay_ms", 50) or 0))) if channel else 0
+    camera = self._debug_frame_grab_service
+    grab = partial(_capture_with_light, camera, io_controller, light_index, stable_delay_ms, shared)
+    _preview(self).snap(grab, role, training)
 
-    capture_dir = os.path.join(self.session.product_dir, "debug_capture")
-    os.makedirs(capture_dir, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-    image_path = os.path.join(capture_dir, f"{role}_debug_cam_{stamp}.png")
-    if frame_to_bgr_image is None:
-        QtWidgets.QMessageBox.critical(self, "Camera Debug", "Camera image conversion service is unavailable")
-        return
-    image = frame_to_bgr_image(frame)
-    if image.ndim == 3 and image.shape[2] > 3:
-        image = image[:, :, :3]
-    if not cv2.imwrite(image_path, image):
-        QtWidgets.QMessageBox.critical(self, "Camera Debug", f"Failed to save captured image: {image_path}")
-        return
-    if image_path not in self.test_files:
-        self.test_files.append(image_path)
-        self._refresh_lists()
-        self._save_session()
-    self.tabs.setCurrentIndex(1)
-    self._load_canvas_image(image_path)
-    self._set_debug_camera_status(
-        f"{role} captured by physical {physical_role}: {os.path.basename(image_path)}"
-    )
-    self.lbl_status.setText(f"Status: {role} debug capture saved to test samples -> {os.path.basename(image_path)}")
+
+def _capture_with_light(camera, io_controller, light_index, stable_delay_ms, shared):
+    light = (_temporary_debug_camera_light(io_controller, light_index, shared=shared)
+             if light_index is not None else nullcontext())
+    with light:
+        if light_index is not None and stable_delay_ms:
+            time.sleep(stable_delay_ms / 1000.0)
+        return camera.capture_once("debug", timeout_ms=1000)

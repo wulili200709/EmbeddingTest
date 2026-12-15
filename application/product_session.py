@@ -17,18 +17,7 @@ from common.path_utils import (
     resolve_existing_product_paths,
 )
 from common.camera_roles import CAMERA_ROLES, DEFAULT_CAMERA_ROLE, configured_camera_roles
-
-
-SUPPORTED_LOC_METHODS = {"shape", "ncc"}
-
-
-def normalize_loc_method(method: object, *, default: str = "shape") -> str:
-    value = str(method or "").strip().lower()
-    if value == "line2dup":
-        value = "shape"
-    if value in SUPPORTED_LOC_METHODS:
-        return value
-    return default if default in SUPPORTED_LOC_METHODS else "shape"
+from common.localization_methods import SUPPORTED_LOC_METHODS, normalize_loc_method
 
 
 @dataclass(frozen=True)

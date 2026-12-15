@@ -27,7 +27,8 @@ _DISTANCE_HELPER_KEYS = {
 
 
 def is_roi_label(label: object) -> bool:
-    return str(label or "").strip().lower().startswith("roi")
+    """Template and inspection labels are user-defined, except for positioning anchors."""
+    return str(label or "").strip().lower() not in {"", "anchor", "anchor_mask"}
 
 
 def is_ng_status(status: object) -> bool:

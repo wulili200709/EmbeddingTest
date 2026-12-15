@@ -5,6 +5,7 @@ from typing import List, Optional
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
+from common.localization_methods import SHAPE_METHODS, SUPPORTED_LOC_METHODS, normalize_loc_method
 from application.auto_roi_service import (
     AutoRoiIssue,
     missing_roi_files as service_missing_roi_files,
@@ -85,6 +86,7 @@ class _SampleAnnotationAutoRoiDialog(QtWidgets.QDialog):
         self.lbl_location_template = QtWidgets.QLabel(tr("sample.location_template"))
         self.cmb_location_template = QtWidgets.QComboBox()
         self.cmb_location_template.addItem(tr("sample.location_template.shape"), "shape")
+        self.cmb_location_template.addItem(tr("action.gradient_tool"), "shape_gradient")
         self.cmb_location_template.addItem(tr("sample.location_template.ncc"), "ncc")
         self.cmb_location_template.currentIndexChanged.connect(self._on_location_template_changed)
         template_row.addWidget(self.lbl_location_template)
@@ -151,11 +153,11 @@ class _SampleAnnotationAutoRoiDialog(QtWidgets.QDialog):
             if callable(method_getter)
             else getattr(self._tool_page, "loc_method", "shape")
         )
-        return "ncc" if str(method or "").strip().lower() == "ncc" else "shape"
+        return normalize_loc_method(method)
 
     def _on_location_template_changed(self) -> None:
         method = str(self.cmb_location_template.currentData() or "").strip().lower()
-        if method not in {"shape", "ncc"}:
+        if method not in SUPPORTED_LOC_METHODS:
             return
         camera_role = self._camera_role()
         if method == self._location_method(camera_role):
@@ -263,7 +265,7 @@ class _SampleAnnotationAutoRoiDialog(QtWidgets.QDialog):
         labels: List[str]
         pre_resolved = False
 
-        if method == "shape":
+        if method in SHAPE_METHODS:
             try:
                 recipe = tool_page.shape_recipe_for_role(role, force_reload=True)
                 if role == tool_page.current_camera_role():
@@ -271,7 +273,7 @@ class _SampleAnnotationAutoRoiDialog(QtWidgets.QDialog):
             except Exception as exc:
                 QtWidgets.QMessageBox.warning(self, "Info", f"Failed to load template recipe: {exc}")
                 return None
-            if recipe.reference_image and os.path.exists(recipe.reference_image):
+            if recipe is not None and recipe.reference_image and os.path.exists(recipe.reference_image):
                 ref_image = recipe.reference_image
                 if tool_page.ref_image != ref_image:
                     if role == tool_page.current_camera_role():
@@ -289,7 +291,7 @@ class _SampleAnnotationAutoRoiDialog(QtWidgets.QDialog):
                 ref_image=ref_image,
                 shape_model_path=tool_page.shape_model_path_for_role(role),
                 shape_labels=labels,
-                reference_regions=recipe.reference_regions,
+                reference_regions=recipe.reference_regions if recipe is not None else None,
             )
         elif method == "ncc":
             labels = tool_page._ncc_output_labels(role)

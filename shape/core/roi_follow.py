@@ -160,6 +160,11 @@ def _best_match(
     scene_mask: Optional[np.ndarray] = None,
 ) -> Match:
     backend = str(recipe.backend or "original").strip().lower()
+    if backend == "gradient":
+        from ..gradient_detector import GradientDetector
+        if not isinstance(detector, GradientDetector):
+            raise ValueError("Select a Shape gradient model for gradient matching.")
+        return detector.best_match(scene_bgr, recipe, scene_mask)
     if backend in {"fusion", "fusionv2"}:
         scene_mask = None
     matches = detector.match(
@@ -228,6 +233,9 @@ def _translate_match_to_scene(
         refined_rmse=match.refined_rmse,
         refined_quad=None if match.refined_quad is None else [(float(x) + dx, float(y) + dy) for x, y in match.refined_quad],
     )
+    if match.roi_transform is not None:
+        translated.roi_transform = match.roi_transform.copy()
+        translated.roi_transform[:, 2] += (dx, dy)
     if translated.refined_transform is not None and translated.refined_quad is None:
         cropped_quad = match_quad(detector, match)
         translated.refined_quad = [(float(x) + dx, float(y) + dy) for x, y in cropped_quad]
@@ -274,12 +282,14 @@ def _follow_by_affine_roi(
 ) -> FollowResult:
     source_width, source_height, template_roi_rect = load_class_source_geometry(detector, match.class_id)
     region_specs = _region_specs_from_recipe(recipe, ref_img_path, template_roi_rect)
-    meta = detector.get_template_meta(match.class_id, int(match.template_id))
-    angle = float(meta.get("angle", 0.0))
-    scale = float(meta.get("scale", 1.0))
-    affine3, _canvas_size = expanded_pose_affine(source_width, source_height, angle, scale)
-    quad = match_quad(detector, match)
-    top_left = quad[0]
+    if match.roi_transform is not None:
+        affine3 = match.roi_transform
+        top_left = (0., 0.)
+    else:
+        meta = detector.get_template_meta(match.class_id, int(match.template_id))
+        affine3, _ = expanded_pose_affine(source_width, source_height, float(meta.get("angle", 0.0)),
+                                          float(meta.get("scale", 1.0)))
+        top_left = match_quad(detector, match)[0]
     regions: List[FollowRegion] = []
     for label_name, _shape_type, ref_points, group_id in region_specs:
         local_points = [
@@ -313,6 +323,10 @@ def _follow_by_affine_roi(
 def _reference_to_scene_affine(detector: ShapeLikeDetector, match: Match) -> np.ndarray:
     """Recover the complete forward pose, applying any refinement exactly once."""
     width, height, rect = load_class_source_geometry(detector, match.class_id)
+    if match.roi_transform is not None:
+        matrix = match.roi_transform.copy()
+        matrix[:, 2] -= matrix[:, :2] @ [rect.x, rect.y]
+        return matrix
     meta = detector.get_template_meta(match.class_id, int(match.template_id))
     pose, _ = expanded_pose_affine(width, height, float(meta.get("angle", 0.0)), float(meta.get("scale", 1.0)))
     raw_match = replace(match, refined_transform=None, refined_quad=None)

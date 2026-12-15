@@ -140,9 +140,13 @@ def _draw_match_overlay(detector: ShapeLikeDetector, image_bgr: np.ndarray, matc
     color = (0, 255, 0)
     t0 = detector.get_templates(match.class_id, match.template_id, backend=match.backend)[0]
     refined_transform = match.refined_transform
+    origin_x, origin_y = match.x, match.y
+    if match.roi_transform is not None:
+        refined_transform = match.roi_transform
+        origin_x, origin_y = 0, 0
     for f in t0.features:
-        px = float(f.x + match.x)
-        py = float(f.y + match.y)
+        px = float(f.x + origin_x)
+        py = float(f.y + origin_y)
         if refined_transform is not None:
             px, py = _apply_affine_point(refined_transform, px, py)
         pxi = int(round(px))
@@ -151,8 +155,8 @@ def _draw_match_overlay(detector: ShapeLikeDetector, image_bgr: np.ndarray, matc
         if not np.isfinite(theta):
             theta = label_to_angle_deg(int(f.label))
         rad = np.deg2rad(theta)
-        p2x = float(f.x + match.x + 7.0 * float(np.cos(rad)))
-        p2y = float(f.y + match.y + 7.0 * float(np.sin(rad)))
+        p2x = float(f.x + origin_x + 7.0 * float(np.cos(rad)))
+        p2y = float(f.y + origin_y + 7.0 * float(np.sin(rad)))
         if refined_transform is not None:
             p2x, p2y = _apply_affine_point(refined_transform, p2x, p2y)
         cv2.arrowedLine(out, (pxi, pyi), (int(round(p2x)), int(round(p2y))), (0, 0, 0), 3, cv2.LINE_AA, 0, 0.35)

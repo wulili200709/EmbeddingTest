@@ -141,9 +141,6 @@ _TOOL_PAGE_BINDINGS = (
             "_toggle_debug_camera_preview",
             "_start_debug_camera_preview",
             "_stop_debug_camera_preview",
-            "_on_debug_preview_frame_ready",
-            "_on_debug_preview_error",
-            "_on_debug_preview_finished",
             "_set_debug_camera_status",
             "_ensure_debug_camera_services",
             "_refresh_debug_camera_list",
@@ -161,6 +158,7 @@ _TOOL_PAGE_BINDINGS = (
     (
         debug_io_flow,
         (
+            "_reset_debug_io_panels",
             "_open_debug_io",
             "_close_debug_io",
             "_refresh_debug_io_snapshot",

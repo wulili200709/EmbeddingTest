@@ -21,6 +21,22 @@ def level_to_business(level: bool, active_high: bool) -> bool:
     return bool(level) if active_high else not bool(level)
 
 
+def parse_mapping_json(source: bytes) -> dict[str, Any]:
+    """Reject duplicate assignments before JSON decoding can discard an earlier channel."""
+    def unique_fields(pairs):
+        fields = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError(f"I/O 映射字段 {key} 重复，请为每个用途只保留一个点位")
+            fields[key] = value
+        return fields
+
+    data = json.loads(source, object_pairs_hook=unique_fields)
+    if not isinstance(data, dict):
+        raise ValueError("I/O 映射文件格式错误")
+    return data
+
+
 class IoMapping:
     """Business-name to physical DI/DO channel mapping."""
 
@@ -29,12 +45,28 @@ class IoMapping:
         *,
         di: dict[str, IoChannelConfig] | None = None,
         do: dict[str, IoChannelConfig] | None = None,
+        stop_led_source: str = "not_running",
+        axis_trigger_mode: str = "start_then_pedal",
     ) -> None:
+        self.panel_labels: dict[str, dict[str, str]] = {}
         self._di = dict(di or {})
         self._do = dict(do or {})
+        if stop_led_source not in ("not_running", "machine_off_raw"):
+            raise ValueError("stop_led_source 仅支持 not_running 或 machine_off_raw")
+        if stop_led_source == "machine_off_raw" and ("machine_off" not in self._di or "stop_led" not in self._do):
+            raise ValueError("红灯跟随停止输入需要同时配置 machine_off 和 stop_led")
+        self.stop_led_source = stop_led_source
+        if axis_trigger_mode not in ("start_then_pedal", "start_or_pedal"):
+            raise ValueError("axis_trigger_mode 仅支持 start_then_pedal 或 start_or_pedal")
+        if axis_trigger_mode == "start_or_pedal":
+            required = {"foot_switch", "machine_on", "machine_off", "safety_ok", "curtain_clear"}
+            if not required.issubset(self._di) or {"reset_button", "reset_ok", "article_present"}.intersection(self._di):
+                raise ValueError("单件模式需要独立的启动、停止、脚踏、安全反馈和光栅输入，不支持工件自动触发或旧版复位接线")
+        self.axis_trigger_mode = axis_trigger_mode
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "IoMapping":
+        labels = data.get("panel_labels", {})
         if "di" not in data and "do" not in data:
             data = cls._from_legacy_project_config(data)
         di_data = data.get("di", {})
@@ -43,16 +75,16 @@ class IoMapping:
             raise ValueError("io mapping requires dict fields: 'di' and 'do'")
         di = {name: cls._parse_channel_config(name, item, default_active_high=True) for name, item in di_data.items()}
         do = {name: cls._parse_channel_config(name, item, default_active_high=True) for name, item in do_data.items()}
-        return cls(di=di, do=do)
+        mapping = cls(di=di, do=do, stop_led_source=data.get("stop_led_source", "not_running"),
+                      axis_trigger_mode=data.get("axis_trigger_mode", "start_then_pedal"))
+        # Cabinet labels describe terminals, independently of runtime signal assignments.
+        if isinstance(labels, dict):
+            mapping.panel_labels = {port: label for port, label in labels.items() if isinstance(label, dict)}
+        return mapping
 
     @classmethod
     def from_json_file(cls, path: str | Path) -> "IoMapping":
-        file_path = Path(path)
-        with file_path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
-        if not isinstance(data, dict):
-            raise ValueError(f"invalid io mapping file: {file_path}")
-        return cls.from_dict(data)
+        return cls.from_dict(parse_mapping_json(Path(path).read_bytes()))
 
     @classmethod
     def default_debug_mapping(cls) -> "IoMapping":
@@ -153,6 +185,9 @@ class IoMapping:
 
     def to_dict(self) -> dict[str, Any]:
         return {
+            **({"axis_trigger_mode": self.axis_trigger_mode} if self.axis_trigger_mode != "start_then_pedal" else {}),
+            **({"stop_led_source": self.stop_led_source} if self.stop_led_source != "not_running" else {}),
+            **({"panel_labels": self.panel_labels} if self.panel_labels else {}),
             "di": {
                 name: {"channel": cfg.channel, "active_high": cfg.active_high}
                 for name, cfg in self._di.items()

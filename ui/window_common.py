@@ -8,6 +8,8 @@ import numpy as np
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from common import labelme_io
+from common.safe_io import load_json_with_backup
+from common.localization_methods import normalize_loc_method
 from common.app_paths import SESSION_DIRECTORY, packaged_embedding_test_root, writable_embedding_test_root
 from common.camera_roles import DEFAULT_CAMERA_ROLE, camera_role_from_text, normalize_camera_role
 from common.runtime_camera_logging import (
@@ -342,7 +344,12 @@ def _draw_runtime_search_region(
     if not product_dir:
         return
     try:
-        recipe = shape_locator.load_recipe_for_product(product_dir, camera_role)
+        session = load_json_with_backup(Path(product_dir) / "session.json", default={})
+        methods = session.get("loc_methods", {}) or {}
+        method = normalize_loc_method(methods.get(camera_role, session.get("loc_method")))
+        if method == "ncc":
+            return
+        recipe = shape_locator.load_recipe_for_product(product_dir, camera_role, method)
     except Exception:
         return
 

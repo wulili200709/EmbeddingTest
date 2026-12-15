@@ -25,7 +25,6 @@ from shape.core.roi_follow import locate_and_follow
 from shape.core.template_core import (
     BACKEND_ITEMS,
     BACKEND_KEY_TO_LABEL,
-    BACKEND_LABEL_TO_KEY,
     MaskRect,
     RoiRect,
     angle_deg_to_label,
@@ -171,10 +170,15 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
         product_dir: str,
         camera_role: str = "cam1",
         initial_image_path: str = "",
+        method: str = "shape",
         parent: Optional[QtWidgets.QWidget] = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(tr("template.title", product=product_name))
+        self.method = method
+        self._title_key = "template.gradient_title" if method == "shape_gradient" else "template.title"
+        self._backend_items = [("Gradient", "gradient")] if method == "shape_gradient" else BACKEND_ITEMS
+        self._default_backend = "Gradient" if method == "shape_gradient" else _DEFAULT_FIND_BACKEND_LABEL
+        self.setWindowTitle(tr(self._title_key, product=product_name))
         available = QtGui.QGuiApplication.primaryScreen().availableGeometry()
         self.resize(
             min(1450, max(1180, available.width() - 40)),
@@ -188,9 +192,9 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
         self.product_dir = product_dir
         self.camera_role = str(camera_role or "cam1").strip() or "cam1"
         self._lens_signature = active_signature(product_dir, self.camera_role)
-        self.paths = product_paths(product_dir, self.camera_role)
-        self._resolved_recipe_path = resolved_recipe_path_for_product(product_dir, self.camera_role)
-        self._resolved_model_path = resolved_model_path_for_product(product_dir, self.camera_role)
+        self.paths = product_paths(product_dir, self.camera_role, method)
+        self._resolved_recipe_path = resolved_recipe_path_for_product(product_dir, self.camera_role, method)
+        self._resolved_model_path = resolved_model_path_for_product(product_dir, self.camera_role, method)
 
         self.image_path = (prepare_editor_image(initial_image_path, product_dir, self.camera_role)
                            if initial_image_path and os.path.exists(initial_image_path) else initial_image_path)
@@ -272,7 +276,7 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
             button.setDefault(False)
 
     def retranslate_ui(self) -> None:
-        self.setWindowTitle(tr("template.title", product=self.product_name))
+        self.setWindowTitle(tr(self._title_key, product=self.product_name))
         self.tabs.setTabText(0, tr("template.tab.create"))
         self.tabs.setTabText(1, tr("template.tab.reference"))
         self.tabs.setTabText(2, tr("template.groups.tab"))
@@ -574,8 +578,8 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
         recipe_box = self.recipe_box
         recipe_form = QtWidgets.QFormLayout(recipe_box)
         self.cmb_backend_create = QtWidgets.QComboBox()
-        self.cmb_backend_create.addItems([label for label, _ in BACKEND_ITEMS])
-        self.cmb_backend_create.setCurrentText(_DEFAULT_FIND_BACKEND_LABEL)
+        self.cmb_backend_create.addItems([label for label, _ in self._backend_items])
+        self.cmb_backend_create.setCurrentText(self._default_backend)
         self.spin_threshold_create = _NoWheelDoubleSpinBox()
         self.spin_threshold_create.setRange(0.0, 100.0)
         self.spin_threshold_create.setValue(50.0)
@@ -829,8 +833,8 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
         recipe_box = self.find_recipe_box
         recipe_form = QtWidgets.QFormLayout(recipe_box)
         self.cmb_backend_find = QtWidgets.QComboBox()
-        self.cmb_backend_find.addItems([label for label, _ in BACKEND_ITEMS])
-        self.cmb_backend_find.setCurrentText(_DEFAULT_FIND_BACKEND_LABEL)
+        self.cmb_backend_find.addItems([label for label, _ in self._backend_items])
+        self.cmb_backend_find.setCurrentText(self._default_backend)
         self.spin_threshold_find = _NoWheelDoubleSpinBox()
         self.spin_threshold_find.setRange(0.0, 100.0)
         self.spin_threshold_find.setValue(50.0)
@@ -850,7 +854,7 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
         recipe_form.addRow("", self.chk_auto_threshold_sweep)
         self.chk_enable_groups = QtWidgets.QCheckBox(tr("template.groups.enable"))
         self.chk_enable_groups.setToolTip(tr("template.groups.enable_tip"))
-        self.chk_enable_groups.setChecked(True)
+        self.chk_enable_groups.setChecked(False)
         self.chk_enable_groups.toggled.connect(self._clear_group_find_cache)
         recipe_form.addRow(self.chk_enable_groups)
         left.addWidget(recipe_box)
@@ -1000,22 +1004,22 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
     def _apply_find_backend_default(self) -> None:
         if not hasattr(self, "cmb_backend_find"):
             return
-        idx = self.cmb_backend_find.findText(_DEFAULT_FIND_BACKEND_LABEL)
+        idx = self.cmb_backend_find.findText(self._default_backend)
         for combo in (self.cmb_backend_create, self.cmb_backend_find):
             with QtCore.QSignalBlocker(combo):
                 if idx >= 0:
                     combo.setCurrentIndex(idx)
                 else:
-                    combo.setCurrentText(_DEFAULT_FIND_BACKEND_LABEL)
+                    combo.setCurrentText(self._default_backend)
 
     def _recipe_from_controls(self, *, use_find_values: bool = False) -> ShapeRecipe:
         if use_find_values:
-            backend = BACKEND_LABEL_TO_KEY.get(self.cmb_backend_find.currentText(), "original")
+            backend = dict(self._backend_items).get(self.cmb_backend_find.currentText(), "original")
             threshold = float(self.spin_threshold_find.value())
             nms_iou = float(self.spin_nms_find.value())
             follow_mode = self.cmb_follow_find.currentText().strip() or "affine_roi"
         else:
-            backend = BACKEND_LABEL_TO_KEY.get(self.cmb_backend_create.currentText(), "original")
+            backend = dict(self._backend_items).get(self.cmb_backend_create.currentText(), "original")
             threshold = float(self.spin_threshold_create.value())
             nms_iou = float(self.spin_nms_create.value())
             follow_mode = self.cmb_follow_create.currentText().strip() or "affine_roi"
@@ -1147,7 +1151,7 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
         self._selected_reference_idx = None
         self._refresh_search_roi_status()
         self._refresh_group_list()
-        self.cmb_backend_create.setCurrentText(BACKEND_KEY_TO_LABEL.get(recipe.backend, "Original"))
+        self.cmb_backend_create.setCurrentText(BACKEND_KEY_TO_LABEL.get(recipe.backend, self._default_backend))
         self.spin_threshold_create.setValue(float(recipe.threshold))
         self.spin_nms_create.setValue(float(recipe.nms_iou))
         self.chk_auto_threshold_sweep.setChecked(bool(recipe.auto_threshold_sweep))
@@ -1258,7 +1262,7 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
         levels_text = ",".join(str(int(level)) for level in list(getattr(detector, "T_at_level", []) or []))
         self.edit_levels.setText(levels_text or "4,8")
         self.spin_num_features.setValue(max(16, int(getattr(detector, "num_features", 128) or 128)))
-        self.spin_weak.setValue(float(getattr(detector, "weak_threshold", 30.0) or 30.0))
+        self.spin_weak.setValue(float(detector.weak_threshold))
         self.spin_strong.setValue(float(getattr(detector, "strong_threshold", 60.0) or 60.0))
         self.spin_angle_start.setValue(float(pose_ui.get("angle_start", self.spin_angle_start.value())))
         self.spin_angle_end.setValue(float(pose_ui.get("angle_end", self.spin_angle_end.value())))
@@ -1291,23 +1295,30 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
             weak_threshold = float(self.spin_weak.value())
             strong_threshold = float(self.spin_strong.value())
             roi_mask = build_mask_from_rects(roi_img.shape[1], roi_img.shape[0], self.mask_rects)
-            detector = ShapeLikeDetector(
+            detector_type = ShapeLikeDetector
+            if self.method == "shape_gradient":
+                from shape.gradient_detector import GradientDetector
+                detector_type = GradientDetector
+            detector = detector_type(
                 num_features=num_features,
                 T_levels=levels,
                 weak_threshold=weak_threshold,
                 strong_threshold=strong_threshold,
             )
-            template_id = detector.add_template(
-                roi_img,
-                class_id=class_id,
-                object_mask=roi_mask,
-                num_features=num_features,
-                metadata={"angle": 0.0, "scale": 1.0},
-                backend="original",
-            )
-            if template_id < 0:
-                raise RuntimeError("No template extracted. Try lower strong/weak threshold or select a clearer ROI.")
-            extracted_levels = clone_levels(detector.get_templates(class_id, template_id, backend="original"))
+            if self.method == "shape_gradient":
+                extracted_levels = [detector.extract(roi_img, roi_mask)]
+            else:
+                template_id = detector.add_template(
+                    roi_img,
+                    class_id=class_id,
+                    object_mask=roi_mask,
+                    num_features=num_features,
+                    metadata={"angle": 0.0, "scale": 1.0},
+                    backend="original",
+                )
+                if template_id < 0:
+                    raise RuntimeError("No template extracted. Try lower strong/weak threshold or select a clearer ROI.")
+                extracted_levels = clone_levels(detector.get_templates(class_id, template_id, backend="original"))
             if not extracted_levels:
                 raise RuntimeError("No template extracted.")
         except Exception as exc:
@@ -1319,7 +1330,7 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
 
         self.editor_levels = [extracted_levels[0]]
         self._sync_editor_levels()
-        self.original_mode = "manual_points"
+        self.original_mode = "auto" if self.method == "shape_gradient" else "manual_points"
         self.points_dirty = False
         self._hover_feature_index = None
         self._point_drag_start = None
@@ -1367,6 +1378,7 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
             return
 
         payload: Dict[str, object] = {
+            "method": self.method,
             "class_id": self.edit_class_id.text().strip() or self.product_name or "object",
             "roi_img": roi_img,
             "roi_rect": self.template_roi,
@@ -1439,6 +1451,8 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
         self.detector = detector
         self.detector_path = self.paths.model_path
         self.find_model_path = self.paths.model_path
+        self.find_detector = None
+        self.find_detector_path = ""
         self._update_find_model_label()
         self._save_recipe()
         class_id = self.edit_class_id.text().strip() or self.product_name or "object"
@@ -2118,6 +2132,9 @@ class ShapeTemplateDialog(LocalizationGroupsTabMixin, ReferenceRoiTabMixin, QtWi
         if self.find_detector is not None and os.path.abspath(model_path) == os.path.abspath(self.find_detector_path or ""):
             return self.find_detector
         detector = load_detector_model(model_path)
+        from shape.gradient_detector import GradientDetector
+        if isinstance(detector, GradientDetector) != (self.method == "shape_gradient"):
+            raise ValueError(tr("template.model_algorithm_mismatch"))
         if reuse_shared and os.path.abspath(model_path) == os.path.abspath(self.paths.model_path):
             self.detector = detector
             self.detector_path = model_path

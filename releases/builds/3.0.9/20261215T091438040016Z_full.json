@@ -1,0 +1,285 @@
+{
+  "schema_version": 1,
+  "record_id": "20261215T091438040016Z_full",
+  "status": "built",
+  "product_name": "LC System",
+  "version": "3.0.9",
+  "windows_version": [
+    3,
+    0,
+    9,
+    0
+  ],
+  "build_id": "20261215T091438040016Z",
+  "built_at_utc": "2026-12-15T09:14:38+00:00",
+  "python_version": "3.12.6",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "source": {
+    "commit": "d84c1570f484a8f7f5a8490aab54acbaad9d0133",
+    "branch": "backup/embeddingtest-local",
+    "dirty": true,
+    "working_tree_changes": [
+      "M .gitignore",
+      " M LC_System.spec",
+      " M VERSION",
+      " M _dev_only/tests/test_runtime_capture_policy.py",
+      " M algorithms/embedding.py",
+      " M application/auto_roi_service.py",
+      " M application/product_session.py",
+      " M application/runtime/capture_channels.py",
+      " M application/runtime/controller.py",
+      " M application/runtime/execution.py",
+      " M application/runtime/hardware.py",
+      " M application/runtime/motion.py",
+      " M application/runtime_context.py",
+      " M build_py312.ps1",
+      " M build_release.bat",
+      " M common/runtime_camera_logging.py",
+      " M devices/io_mapping.py",
+      " M devices/m56_servo.py",
+      " M docs/PACKAGING.md",
+      " M docs/beginner-guide/README.md",
+      " M infrastructure/audit_store.py",
+      " D outputs/wl-video-20261203/视频测量数据.xlsx",
+      " M releases/VERSION_HISTORY.txt",
+      " M releases/history.json",
+      " M releases/notes/3.0.8.json",
+      " M services/automatic_motion.py",
+      " M services/camera.py",
+      " M services/manual_motion.py",
+      " M shape/core/locator.py",
+      " M shape/core/recipe.py",
+      " M shape/core/roi_follow.py",
+      " M shape/like_matcher.py",
+      " M tests/test_annotation_read_caches.py",
+      " M tests/test_automatic_motion.py",
+      " M tests/test_build_artifact_paths.py",
+      " M tests/test_embedding_batch_preprocess.py",
+      " M tests/test_localization_groups_i18n.py",
+      " M tests/test_localization_groups_main_integration.py",
+      " M tests/test_localization_groups_ui.py",
+      " M tests/test_manual_motion.py",
+      " M tests/test_software_version_updates.py",
+      " M tests/test_station_ng_interlock.py",
+      " M ui/debug/tool_page/auto_roi.py",
+      " M ui/debug/tool_page/auto_roi_flow.py",
+      " M ui/debug/tool_page/auto_roi_reference_flow.py",
+      " M ui/debug/tool_page/bindings.py",
+      " M ui/debug/tool_page/camera_debug.py",
+      " M ui/debug/tool_page/camera_debug_view.py",
+      " M ui/debug/tool_page/debug_camera_flow.py",
+      " M ui/debug/tool_page/debug_camera_runtime.py",
+      " M ui/debug/tool_page/debug_io_flow.py",
+      " M ui/debug/tool_page/io_debug_view.py",
+      " M ui/debug/tool_page/page.py",
+      " M ui/debug/tool_page/roi_annotation_controller.py",
+      " M ui/debug/tool_page/roi_ops.py",
+      " M ui/debug/tool_page/sample_auto_roi_dialog.py",
+      " M ui/debug/tool_page/sample_list_controller.py",
+      " M ui/debug/tool_page/test_runner.py",
+      " M ui/debug_main_window.py",
+      " M ui/i18n.py",
+      " M ui/manual_motion_dialog.py",
+      " M ui/roi_overlay_colors.py",
+      " M ui/runtime/runtime_mode_pyside6.py",
+      " M ui/shape_template/template_build_worker.py",
+      " M ui/shape_template/template_page_pyside6.py",
+      " M ui/shape_template/template_page_utils.py",
+      " M ui/shell/chrome.py",
+      " M ui/shell/layout.py",
+      " M ui/shell/main_window.py",
+      " M ui/shell/runtime_bridge.py",
+      " M ui/shell/support.py",
+      " M ui/tool_icons.py",
+      " M ui/window_common.py",
+      "?? .cache/io_mapping_axis_editor.png",
+      "?? .cache/io_mapping_editor.png",
+      "?? .cache/m56-overload.png",
+      "?? .cache/motion_ui_1024.png",
+      "?? .cache/motion_ui_1320.png",
+      "?? _dev_only/vendor/shape_gradient/",
+      "?? application/runtime/axis_panel.py",
+      "?? application/runtime/manual_preview.py",
+      "?? common/localization_methods.py",
+      "?? config/defaults/io_mapping_axis.json",
+      "?? docs/dual_axis_io.md",
+      "?? releases/builds/3.0.8/20261208T065849996312Z_full.json",
+      "?? releases/builds/3.0.9/",
+      "?? releases/notes/3.0.9.json",
+      "?? services/machine_io.py",
+      "?? shape/gradient_detector.py",
+      "?? shape_gradient.cp312-win_amd64.pyd",
+      "?? tests/test_axis_panel.py",
+      "?? tests/test_incremental_release.py",
+      "?? tests/test_io_debug_channels.py",
+      "?? tests/test_io_panel_lamps.py",
+      "?? tests/test_manual_motion_preview.py",
+      "?? tests/test_motion_bar.py",
+      "?? tests/test_shape_gradient_tool.py",
+      "?? tests/test_shared_camera_stream.py",
+      "?? tools/incremental_release.py",
+      "?? tools/templates/default_session/",
+      "?? ui/axis_alarm_dialog.py",
+      "?? ui/debug/tool_page/io_labels.py",
+      "?? ui/manual_motion_preview.py",
+      "?? ui/shell/motion_bar.py"
+    ],
+    "source_sha256": "ddaa9f1e05d1cca0257872d2a40275d59009be14a6f860afac4a8171bf196bbc",
+    "recent_commits": [
+      {
+        "commit": "d84c1570f484a8f7f5a8490aab54acbaad9d0133",
+        "date": "2026-12-07T16:41:26+08:00",
+        "subject": "update no ng box io"
+      },
+      {
+        "commit": "8ddadef6d4f1befff636f8abc95834bf87473950",
+        "date": "2026-11-27T15:00:08+08:00",
+        "subject": "upgrade to V3.0.8"
+      },
+      {
+        "commit": "d178cbad084ca8257940df32ac917dd7634122b2",
+        "date": "2026-11-25T17:35:03+08:00",
+        "subject": "add new function in shapemodel for group search"
+      },
+      {
+        "commit": "f70ba832ff25f5e00813bca6fbdf7dae87a6baab",
+        "date": "2026-11-25T16:45:15+08:00",
+        "subject": "chore: stop tracking generated reports"
+      },
+      {
+        "commit": "437ef1ad7bbfb353154c11d792c24e2b416dcb7b",
+        "date": "2026-11-22T15:56:27+08:00",
+        "subject": "add yolon for class"
+      },
+      {
+        "commit": "555efd0368a46becffef3a4e530d393022c277c6",
+        "date": "2026-11-20T16:24:28+08:00",
+        "subject": "update"
+      },
+      {
+        "commit": "716079580e66e55b5bbafbecf2985a895566f062",
+        "date": "2026-10-10T09:39:38+08:00",
+        "subject": "backup"
+      },
+      {
+        "commit": "7c954e018c9c822fb06b92a65c270d2022b0e124",
+        "date": "2026-09-06T07:47:43+08:00",
+        "subject": "update 多针尖检测"
+      },
+      {
+        "commit": "a5c0b5ef26bc8b6d8c45022ec03c8635df39d7ec",
+        "date": "2026-09-05T18:00:47+08:00",
+        "subject": "针点检测和多针点检测"
+      },
+      {
+        "commit": "f9646ce4c04c5ebe972fa2de9d0ca0e9caaa4030",
+        "date": "2026-09-04T13:52:32+08:00",
+        "subject": "update mainlite"
+      },
+      {
+        "commit": "afdbd9ca94786841b7fe481f4f1a8c774ee70e38",
+        "date": "2026-08-31T16:07:17+08:00",
+        "subject": "Remove node_modules folder from repository"
+      },
+      {
+        "commit": "fe018c6d52f68d32d8deb2531ffaeb0f804be010",
+        "date": "2026-08-31T15:59:57+08:00",
+        "subject": "优化训练不重新匹配模板只根据ROI当前标注得训练,标注页面支持平移"
+      },
+      {
+        "commit": "fca649463fab3ebc591289e8610ec8b261e2e0fe",
+        "date": "2026-08-20T10:35:07+08:00",
+        "subject": "Remove BUG folder"
+      },
+      {
+        "commit": "90ce99ea2c5725e3db15422cba35152e7cf8d528",
+        "date": "2026-08-20T10:32:24+08:00",
+        "subject": "version 3.0.3"
+      },
+      {
+        "commit": "318798d2cdc82318096620f05b027c78ad77cd6b",
+        "date": "2026-08-18T10:22:35+08:00",
+        "subject": "三通道切换到两通道运行界面显示通道3的bug"
+      },
+      {
+        "commit": "a32e4f1719198c784052b93f34fce03f52fb39c5",
+        "date": "2026-08-11T11:11:37+08:00",
+        "subject": "optimize three cameras sequence"
+      },
+      {
+        "commit": "3b1317494b0b170b16c15dafc70d9ab6edc273a2",
+        "date": "2026-08-07T22:30:03+08:00",
+        "subject": "optimize multi cmeras"
+      },
+      {
+        "commit": "bf7841fc1bbb13b5657495a3268525e87e893072",
+        "date": "2026-08-07T13:44:30+08:00",
+        "subject": "optimize speed using chunk in CPU"
+      },
+      {
+        "commit": "2035a433bf7a41dd420d0f6f1aee80e9ae71e42b",
+        "date": "2026-08-07T10:36:28+08:00",
+        "subject": "fix open mvs and refresh time"
+      },
+      {
+        "commit": "14cb99a4d5422185cd09ee56a36a100cb64c56e3",
+        "date": "2026-08-06T22:47:19+08:00",
+        "subject": "add exception logs"
+      }
+    ],
+    "previous_release_commit": "d84c1570f484a8f7f5a8490aab54acbaad9d0133",
+    "changes_since_previous_release": []
+  },
+  "release_notes": {
+    "version": "3.0.9",
+    "date": "2026-12-14",
+    "changes": [
+      "本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。",
+      "I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。",
+      "打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。",
+      "外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。",
+      "定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。",
+      "按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。",
+      "选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。",
+      "双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。",
+      "普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。",
+      "双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。",
+      "正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。",
+      "升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。",
+      "自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。",
+      "在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。",
+      "完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。",
+      "在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。",
+      "可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。",
+      "加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。",
+      "运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。",
+      "开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。",
+      "停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。",
+      "DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。",
+      "双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。",
+      "单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。",
+      "启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。",
+      "在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。",
+      "单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。",
+      "手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。",
+      "可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。",
+      "两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。",
+      "模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。",
+      "当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。",
+      "运行日志保留光栅及安全反馈变化、双轴启动各阶段的采样时间和 AL、SC，未确认使能时可在异常提示中查看轴号和当时的状态码。",
+      "单次使能后限时复查反馈，避免首次读回过早导致误报，运行栏显示等待轴号和中止原因，日志记录使能耗时，报警或安全信号中断时不续跑。",
+      "未连接时默认显示实体伺服的轴参数、示教点和避让点，保留离线模拟选项，不自动连接或改变产品运行方式。",
+      "同一物理相机在参数一致时保持采集，各点位单独触发新图，参数变化时重新配置，详细诊断日志增加取图分段耗时。",
+      "按轴显示重载、堵转、防撞等报警，区分使能前已有故障和发出指令后读到的故障，并在日志保留原始码和停机时的使能与位置反馈。",
+      "停机后可核对并清除堵转、重载组合等当前报警，手动页可单独选轴，逐轴复核并读回结果，清警后不会自动启动。",
+      "运行时先裁出各检测区域，再处理遮罩和颜色转换，减少整帧复制，保留原有模型、输入尺寸和逐项判定。"
+    ]
+  },
+  "recorded_at": "2026-12-15T17:15:32+08:00",
+  "release_folder": "C:\\Users\\goney\\Desktop\\MatchTemplate2\\EmbeddingTest\\artifacts\\packages\\full\\LC System V3.0.9-20261215_171531_5110765",
+  "executable": {
+    "name": "LC System.exe",
+    "size_bytes": 68665300,
+    "sha256": "7443993e4782cf9fcfc4e6cb6d2dae960735eaca94587d5b168d766653e524a3"
+  }
+}

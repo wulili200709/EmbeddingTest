@@ -4,11 +4,20 @@ from __future__ import annotations
 import time
 import threading
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
+from datetime import datetime
 from pathlib import Path
 
 from common.safe_io import atomic_write_json
-from devices.m56_servo import RealDrive, SimDrive, clear_sto_alarm
+from devices.m56_servo import (
+    ALARM_RESET, ALARM_WITH_DETAIL, STO_ALARM, NoAlarmToClear, RealDrive, SimDrive,
+    alarm_hint, alarm_text, clear_sto_alarm, validate_alarm_codes,
+)
+
+# Software acceptance deadline, independent of positioning and brake delays.
+# An in-flight TCP call may finish later. Never accept that late response.
+ENABLE_TIMEOUT_S = 0.500
+ENABLE_POLL_S = 0.020
 
 
 @dataclass(frozen=True)
@@ -101,6 +110,114 @@ class MotionSettingsStore:
         data.setdefault("simulation" if simulated else "absolute", {})[role] = list(positions)
         atomic_write_json(self.points_path, data)
 
+    @staticmethod
+    def _park_key(simulated):
+        return "simulation_park" if simulated else "park"
+
+    def park_point(self, simulated, *, data=None):
+        if data is None:
+            data = self.read_strict(self.points_path)
+        key = self._park_key(simulated)
+        if key not in data:
+            return None, False
+        entry = data[key]
+        if not isinstance(entry, dict) or type(entry.get("enabled")) is not bool:
+            raise ValueError("上下料避让点配置无效，请重新示教")
+        pair = entry.get("positions")
+        if not isinstance(pair, list) or len(pair) != 2 or any(type(p) is not int for p in pair):
+            raise ValueError("上下料避让点位置无效，请重新示教")
+        return tuple(pair), entry["enabled"]
+
+    def save_park_point(self, positions, simulated):
+        data = self.read_strict(self.points_path)
+        # Re-teaching never silently activates a different destination.
+        data[self._park_key(simulated)] = {"positions": list(positions), "enabled": False}
+        self.park_point(simulated, data=data)
+        atomic_write_json(self.points_path, data)
+
+    def enable_park(self, enabled, simulated):
+        data = self.read_strict(self.points_path)
+        pair, _ = self.park_point(simulated, data=data)
+        if pair is None:
+            raise ValueError("请先示教上下料避让点")
+        if enabled:
+            for axis, position in zip(self.axes(simulated), pair):
+                axis.check_position(position)
+        data[self._park_key(simulated)]["enabled"] = bool(enabled)
+        atomic_write_json(self.points_path, data)
+
+
+@dataclass(frozen=True)
+class AlarmReview:
+    indices: tuple[int, ...]
+    drives: tuple
+    alarms: tuple[int, int]
+    details: tuple[int | None, int | None]
+    positions: tuple[int, int]
+    states: tuple[int, int]
+    safety: object
+
+    @property
+    def axes(self):
+        return "、".join(f"轴{i+1}" for i in self.indices)
+
+    @property
+    def description(self):
+        lines = []
+        for i in self.indices:
+            al, detail = self.alarms[i], self.details[i]
+            aux = "" if detail is None else f" · 辅码 {detail:08X}"
+            lines.append(f"轴{i+1} · {alarm_text(al, detail)} · AL {al:08X}{aux}")
+        return "\n".join(lines)
+
+    def matches(self, samples):
+        return (tuple(s.ip for s in samples) == self.positions
+                and tuple(s.al for s in samples) == self.alarms
+                and tuple(s.sc for s in samples) == self.states
+                and all(samples[i].alarm_aux is None or samples[i].alarm_aux == self.details[i]
+                        for i in self.indices))
+
+
+def axis_feedback(index, sample):
+    """Format an existing drive sample, without querying the drive again."""
+    alarm = f" {sample.alarm_reason}" if sample.alarm_reason else ""
+    return (f"轴{index + 1} {sample.codes} "
+            f"使能={int(bool(sample.sc & 1))} ServoReady={int(bool(sample.sc & 32768))} "
+            f"故障位={int(bool(sample.sc & 4))} 静止={int(sample.idle)}{alarm}")
+
+
+def axis_problem(index, sample, *, stage=""):
+    reason = "存在 STO 报警" if sample.al == STO_ALARM else sample.alarm_reason
+    prefix = f"轴{index + 1} {reason or '伺服状态异常'}"
+    if stage:
+        prefix += f"，{stage}"
+    return (f"{prefix}，{sample.state_text}。{alarm_hint(sample.al, sample.alarm_aux)}"
+            f"（轴{index + 1} {sample.codes}）")
+
+
+def monitor_feedback(samples):
+    """Summarize a state change using existing readings. Output is not brake feedback."""
+    return " / ".join(
+        f"轴{i} {s.alarm_reason or '无报警'} · {s.state_text}（{s.codes} "
+        f"位置={s.ip} 编码器={s.ep} 输出={s.output:04X}）"
+        for i, s in enumerate(samples, 1)
+    )
+
+
+def validate_enable_sample(index, sample, *, must_stay_enabled=False, stage=""):
+    """Only a missing, not-yet-confirmed enable bit may be pending."""
+    if sample.al or sample.sc & 4:
+        raise ValueError(axis_problem(index, sample, stage=stage))
+    elif not sample.stopped_for_reset:
+        reason = "未保持静止"
+    elif not sample.sc & 32768:
+        reason = "伺服未就绪"
+    elif must_stay_enabled and not sample.ready:
+        reason = "使能反馈丢失"
+    else:
+        return
+    raise ValueError(f"轴{index + 1} {reason}，{axis_feedback(index, sample)}")
+
 
 class ManualMotion:
     def __init__(self, drive_factory=None):
@@ -113,6 +230,8 @@ class ManualMotion:
         self.cancel = threading.Event()
         self.fault = ""
         self.guard = None
+        self._review = None
+        self._display_aux = {}
         self.simulated = True
 
     def connect(self, axes, simulated):
@@ -125,6 +244,7 @@ class ManualMotion:
         if not simulated and axes[0].host.strip() == axes[1].host.strip():
             raise ValueError("两根轴需要不同的 IP")
         self.axes = list(axes)
+        self._display_aux.clear()
         self.simulated = simulated
         self.released = [False, False]
         self.held = [False, False]
@@ -157,19 +277,95 @@ class ManualMotion:
             self.held = [False, False]
             raise
 
-    def enable(self, index):
-        sample = self.snapshots()[index]
-        if self.fault or sample.al or sample.sc & 4 or not sample.sc & 32768 or not sample.idle:
-            raise ValueError("使能需要无报警、静止且 Servo Ready")
-        self.drives[index].opcode(0x9f)
-        if not self.snapshots()[index].ready:
-            raise ValueError("使能状态尚未确认")
+    def display_snapshots(self, *, refresh=None, samples=None):
+        """Idle diagnostics only. Never delay the timing-critical control loop for auxiliary codes."""
+        samples = self.snapshots() if samples is None else list(samples)
+        stopped = all(s.stopped_for_reset for s in samples)
+        for index, sample in enumerate(samples):
+            if not sample.al & ALARM_WITH_DETAIL or not stopped or self.cancel.is_set():
+                self._display_aux.pop(index, None)
+                continue
+            cached = self._display_aux.get(index)
+            if refresh == index or cached is None or cached[0] != sample.al:
+                try:
+                    detail = self.drives[index].alarm_detail()
+                except Exception:
+                    # Preserve the primary alarm even if this firmware lacks the auxiliary read.
+                    detail = None
+                self._display_aux[index] = (sample.al, detail)
+            samples[index] = replace(sample, alarm_aux=self._display_aux[index][1])
+        return samples
 
-    def brake(self, index, release):
-        sample = self.snapshots()[index]
+    def _enable_guard(self):
+        if self.guard:
+            self.guard()
+        if self.cancel.is_set():
+            raise InterruptedError("已取消伺服使能")
+        if self.fault:
+            raise RuntimeError(f"轴状态待确认，{self.fault}")
+
+    def _validate_enable_pair(self, samples, required, stage):
+        for i, sample in enumerate(samples):
+            validate_enable_sample(i, sample, must_stay_enabled=i in required, stage=stage)
+            self.axes[i].check_position(sample.ip)
+
+    def enable(self, index, *, trace=None, require_pair=False):
+        """Write once. Wait only for the requested enable bit, never for a fault to clear."""
+        self._enable_guard()
+        before = self.snapshots()
+        if trace is not None:
+            trace.record(f"轴{index + 1}使能前", before)
+        # Automatic startup enables axes in order. Do not tolerate loss of an
+        # already confirmed axis, including one enabled before this command.
+        required = set(range(index)) if require_pair else set()
+        self._validate_enable_pair(before, required, "使能前已检测到，未发送使能指令")
+        required.update(i for i, s in enumerate(before) if s.ready)
+        self._enable_guard()
+        reads = 0
+        last = None
+        confirmed = False
+        sent_at = datetime.now()
+        started = time.perf_counter()
+        deadline = started + ENABLE_TIMEOUT_S
+        try:
+            self.drives[index].opcode(0x9f)
+            while True:
+                self._enable_guard()
+                if time.perf_counter() >= deadline:
+                    break
+                last = self.snapshots()
+                reads += 1
+                if reads == 1 and trace is not None:
+                    trace.record(f"轴{index + 1}使能后", last)
+                self._enable_guard()
+                self._validate_enable_pair(last, required, f"发出轴{index + 1}使能指令后检测到")
+                remaining = deadline - time.perf_counter()
+                if remaining <= 0:
+                    break
+                if last[index].ready:
+                    confirmed = True
+                    return last
+                self.cancel.wait(min(ENABLE_POLL_S, remaining))
+            detail = axis_feedback(index, last[index]) if last is not None else "未取得指令后的反馈"
+            raise TimeoutError(f"轴{index + 1}使能确认超时，限时 {ENABLE_TIMEOUT_S * 1000:.0f} ms，{detail}")
+        finally:
+            if trace is not None:
+                trace.record_enable(index, sent_at, time.perf_counter() - started, reads, confirmed, last)
+
+    def brake(self, index, release, *, require_pair=False):
+        samples = self.snapshots()
+        if release and require_pair and not all(s.ready and s.idle for s in samples):
+            raise ValueError("双轴未同时使能、静止和就绪，停止松闸")
+        sample = samples[index]
+        if release and (sample.al or sample.sc & 4):
+            raise ValueError(axis_problem(index, sample, stage="未发送松闸指令"))
         if not sample.idle or (release and (self.fault or not sample.ready)):
             raise ValueError("解除抱闸需要使能且静止；抱闸需要轴已停止")
         axis = self.axes[index]
+        if release:
+            axis.check_position(sample.ip)
+            if self.guard:
+                self.guard()
         self.released[index] = False
         self.held[index] = False
         self.drives[index].brake(release, axis.closed_releases)
@@ -178,8 +374,116 @@ class ManualMotion:
         self.release_at[index] = time.monotonic() + axis.brake_wait_ms / 1000
 
     def reset_sto(self, index):
+        if self.guard:
+            self.guard()
         self.released[index] = False
-        clear_sto_alarm(self.drives[index])
+        try:
+            return clear_sto_alarm(self.drives[index], guard=self.guard)
+        except NoAlarmToClear as exc:
+            raise NoAlarmToClear(f"轴{index + 1}：{exc}") from exc
+
+    def _reset_safety(self):
+        if self.fault:
+            raise RuntimeError("轴状态待确认，请先处理故障并重新连接")
+        if self.cancel.is_set():
+            raise InterruptedError("已取消报警复位")
+        if not self.simulated:
+            if self.guard is None:
+                raise RuntimeError("报警复位需要双轴安全输入")
+            return self.guard(manual_reset=True)
+
+    def _read_alarms(self, indices, alarms):
+        safety = self._reset_safety()
+        details = [None, None]
+        for i in indices:
+            drive = self.drives[i]
+            drive.verify()
+            if alarms[i] & ALARM_WITH_DETAIL:
+                details[i] = drive.alarm_detail()
+            validate_alarm_codes(alarms[i], details[i])
+        samples = self.snapshots()
+        if tuple(s.al for s in samples) != alarms:
+            raise ValueError("报警已变化，请重新核对")
+        if not all(s.stopped_for_reset for s in samples):
+            raise ValueError("报警复位需要两轴静止且无运行任务")
+        for i in indices:
+            if samples[i].sc & 1 or not samples[i].sc & (1 << 18):
+                raise ValueError(f"轴{i+1}必须未使能且驱动器已确认零速")
+        if self._reset_safety() != safety or self.cancel.is_set():
+            raise InterruptedError("安全输入变化，取消报警复位")
+        return AlarmReview(indices, tuple(self.drives), alarms, tuple(details),
+                           tuple(s.ip for s in samples), tuple(s.sc for s in samples), safety)
+
+    def review_alarm(self, index=None):
+        """Read only. None selects all currently alarmed axes, never a later fault."""
+        self._review = None
+        if index not in (None, 0, 1):
+            raise ValueError("轴号无效")
+        samples = self.snapshots()
+        selected = (0, 1) if index is None else (index,)
+        for i in selected:
+            if not samples[i].al and samples[i].alarm_reason:
+                raise ValueError(f"轴{i+1} {samples[i].alarm_reason}，请在 Luna 核对")
+        indices = tuple(i for i in selected if samples[i].al)
+        if not indices:
+            label = "双轴" if index is None else f"轴{index+1}"
+            raise NoAlarmToClear(f"{label}：当前无报警，无需清除。")
+        self._review = self._read_alarms(indices, tuple(s.al for s in samples))
+        for i in indices:
+            self._display_aux[i] = (self._review.alarms[i], self._review.details[i])
+        return self._review
+
+    def cancel_alarm_review(self):
+        self._review = None
+
+    def reset_alarms(self, review):
+        """One explicit operator confirmation. Revalidate the pair before each AX."""
+        pending, self._review = self._review, None
+        if pending is None or review is not pending:
+            raise ValueError("报警需重新确认")
+        cleared = []
+        for index in review.indices:
+            try:
+                if self._read_alarms(review.indices, review.alarms) != review or self.cancel.is_set():
+                    raise ValueError("报警、轴位置或安全输入已变化，请重新确认")
+                samples = self._reset_one(review, index)
+            except Exception as exc:
+                if cleared:
+                    raise RuntimeError(f"{'、'.join(cleared)}已清除，轴{index+1}未确认清除 · {exc}") from exc
+                raise
+            cleared.append(f"轴{index+1}")
+            self._display_aux.pop(index, None)
+            review = replace(review, indices=review.indices[1:],
+                             alarms=tuple(s.al for s in samples), states=tuple(s.sc for s in samples),
+                             details=tuple(None if i == index else v for i, v in enumerate(review.details)))
+        return samples
+
+    def _reset_one(self, review, index):
+        self.released[index] = False
+        try:
+            review.drives[index].opcode(ALARM_RESET)
+            # AX is buffered. Only poll feedback, never repeat a write.
+            deadline = time.monotonic() + 0.8
+            while True:
+                samples = self.snapshots()
+                sample = samples[index]
+                if self._reset_safety() != review.safety or self.cancel.is_set():
+                    raise InterruptedError("安全输入变化")
+                if not all(s.stopped_for_reset for s in samples) or sample.sc & 1:
+                    raise RuntimeError("双轴未保持静止或报警轴已使能")
+                other = 1 - index
+                if tuple(s.ip for s in samples) != review.positions:
+                    raise RuntimeError("轴位置变化，请重新核对")
+                if samples[other].sc != review.states[other] or samples[other].al != review.alarms[other]:
+                    status = sample.alarm_reason or "回读无报警"
+                    raise RuntimeError(f"轴{index+1}{status}，轴{other+1}状态变化，已停止后续复位")
+                if not sample.alarm_reason:
+                    return samples
+                if sample.al not in (0, review.alarms[index]) or time.monotonic() >= deadline:
+                    raise RuntimeError(axis_problem(index, sample, stage="复位后仍报故障或警告"))
+                self.cancel.wait(0.05)
+        except Exception as exc:
+            raise RuntimeError(f"清警结果未确认，未重发，请现场核对 · {exc}") from exc
 
     def teach(self):
         samples = self.snapshots()
@@ -189,7 +493,7 @@ class ManualMotion:
             axis.check_position(sample.ip)
         return [s.ip for s in samples]
 
-    def move(self, targets):
+    def move(self, targets, *, on_sample=None):
         """Validate both axes before any movement. Never replay a motion write."""
         if self.fault:
             raise ValueError("故障后请停止并重新连接核对状态")
@@ -199,6 +503,8 @@ class ManualMotion:
             sample = samples[i]
             self.axes[i].check_position(sample.ip)
             self.axes[i].check_position(target)
+            if sample.al or sample.sc & 4:
+                raise ValueError(axis_problem(i, sample, stage="移动前检测到"))
             if not sample.ready or not sample.idle or not self.released[i]:
                 raise ValueError(f"轴{i+1}需要使能、无报警、静止并手动解除抱闸")
             if time.monotonic() < self.release_at[i]:
@@ -225,8 +531,13 @@ class ManualMotion:
                 if self.cancel.wait(0.05):
                     raise InterruptedError("已停止运动")
                 samples = self.snapshots()
-                if any(not samples[i].ready for i in targets):
-                    raise RuntimeError("运动中发生报警、STO 或失能")
+                if on_sample is not None:
+                    on_sample(samples)
+                for i in targets:
+                    if not samples[i].ready:
+                        if samples[i].al or samples[i].sc & 4:
+                            raise RuntimeError(axis_problem(i, samples[i], stage="运动中检测到"))
+                        raise RuntimeError(f"轴{i+1} 运动中失能或就绪信号丢失")
                 if any(samples[i].output != initial_outputs[i] for i in targets):
                     raise RuntimeError("运动中驱动器输出状态变化")
                 for i, target in targets.items():
@@ -286,6 +597,7 @@ class ManualMotion:
         if any(not s.idle for s in samples) or not all(self.held):
             raise ValueError("请先停止，并对两轴执行抱闸，再断开连接")
         self.close_connections()
+        return samples
 
     def safe_close(self):
         """Stop, command both holding brakes, wait, then close communication.
@@ -308,10 +620,11 @@ class ManualMotion:
         if errors:
             self.fault = " / ".join(errors)
             raise RuntimeError(self.fault)
-        self.disconnect()
+        return self.disconnect()
 
     def close_connections(self):
         """Communication cleanup only; the UI requires local restraint confirmation on faults."""
+        self._review = None
         for drive in self.drives:
             drive.close()
         self.drives = []

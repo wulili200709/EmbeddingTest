@@ -625,7 +625,8 @@ def _debug_camera_device(tool_page):
 
 
 def _default_io_mapping_path(tool_page) -> str:
-    return str(tool_page._embedding_test_root() / "config" / "defaults" / "io_mapping.json")
+    from services.machine_io import mapping_path
+    return str(mapping_path(tool_page._embedding_test_root(), getattr(tool_page.runtime_controller(), "io_profile", "legacy")))
 
 
 def _load_nkio_runtime_options(mapping_path: str | Path) -> dict[str, str]:
@@ -713,8 +714,15 @@ def _find_debug_nkio_dll_path(tool_page):
 def _cleanup_debug_hardware(tool_page) -> None:
     try:
         tool_page._stop_debug_camera_preview()
+        if tool_page._debug_preview is not None:
+            tool_page._debug_preview.timer.stop()
+            tool_page._debug_preview.collect_saves(wait=True)
+            tool_page._debug_preview = None
     except Exception:
         pass
+    service = vars(tool_page).pop("_camera_preview_service", None)
+    if service is not None:
+        service.shutdown()
     try:
         tool_page._close_debug_io(silent=True)
     except Exception:

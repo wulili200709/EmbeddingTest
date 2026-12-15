@@ -269,13 +269,7 @@ class LocalizationGroupsUiTests(unittest.TestCase):
             return self._result(group_id, grouped=has_bound_localization_groups(recipe))
 
         with patch.object(page, "locate_and_follow", side_effect=locate):
-            dialog.btn_run_find_selected.click()
-            self.assertEqual(dialog.table_group_results.rowCount(), 1)
-            self.assertIn("groups=1", item.text())
-            dialog.chk_enable_groups.setChecked(False)
-            self.app.processEvents()
-            self.assertEqual(dialog.table_group_results.rowCount(), 0)
-            self.assertNotIn("groups=1", item.text())
+            self.assertFalse(dialog.chk_enable_groups.isChecked())
             dialog.btn_run_find_selected.click()
             self.assertIn("仅全局定位", item.text())
             self.assertFalse(has_bound_localization_groups(observed_recipes[-1]))
@@ -284,7 +278,12 @@ class LocalizationGroupsUiTests(unittest.TestCase):
             dialog.chk_enable_groups.setChecked(True)
             dialog.btn_run_find_selected.click()
             self.assertTrue(has_bound_localization_groups(observed_recipes[-1]))
+            self.assertIn("groups=1", item.text())
             self.assertEqual(dialog.table_group_results.item(0, 1).text(), "成功")
+            dialog.chk_enable_groups.setChecked(False)
+            self.app.processEvents()
+            self.assertEqual(dialog.table_group_results.rowCount(), 0)
+            self.assertNotIn("groups=1", item.text())
         self.assertEqual(load_recipe(dialog.paths.recipe_path).reference_regions[0]["group_id"], group_id)
 
     def test_group_failure_replaces_previous_success_and_does_not_retry_as_global(self):
@@ -292,6 +291,7 @@ class LocalizationGroupsUiTests(unittest.TestCase):
         self._save()
         dialog = self.dialog
         item = self._prepare_find()
+        dialog.chk_enable_groups.setChecked(True)
         with patch.object(page, "locate_and_follow", return_value=self._result(group_id)):
             dialog.btn_run_find_selected.click()
         self.assertEqual(dialog.table_group_results.item(0, 1).text(), "成功")

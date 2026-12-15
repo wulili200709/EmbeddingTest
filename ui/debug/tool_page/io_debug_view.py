@@ -3,6 +3,16 @@ from __future__ import annotations
 from PySide6 import QtCore, QtWidgets
 
 from ui.i18n import tr
+from .debug_io_flow import finish_lamp_test
+from .io_labels import edit_io_labels
+
+
+class _IoDebugPage(QtWidgets.QWidget):
+    hidden = QtCore.Signal()
+
+    def hideEvent(self, event):
+        self.hidden.emit()
+        super().hideEvent(event)
 
 
 def build_io_debug_page(
@@ -18,14 +28,15 @@ def build_io_debug_page(
     text_dim = styles["text_dim"]
     compact_btn = styles["compact_btn"]
 
-    owner.io_debug_page = QtWidgets.QWidget()
+    owner.io_debug_page = _IoDebugPage()
+    owner.io_debug_page.hidden.connect(lambda: finish_lamp_test(owner))
     owner.io_debug_page.setStyleSheet(f"background:{dark_bg};color:{text_light};")
     io_main = QtWidgets.QHBoxLayout(owner.io_debug_page)
     io_main.setContentsMargins(0, 0, 0, 0)
     io_main.setSpacing(0)
 
     io_left = QtWidgets.QFrame()
-    io_left.setFixedWidth(260)
+    io_left.setFixedWidth(196)
     io_left.setStyleSheet(f"QFrame{{background:{panel_bg};border-right:1px solid #505050;}}")
     io_left_vbox = QtWidgets.QVBoxLayout(io_left)
     io_left_vbox.setContentsMargins(0, 0, 0, 0)
@@ -68,6 +79,13 @@ def build_io_debug_page(
     owner.btn_debug_refresh_io.clicked.connect(owner._refresh_debug_io_snapshot)
     io_ctrl_layout.addWidget(owner.btn_debug_refresh_io)
 
+    owner.btn_debug_io_labels = QtWidgets.QPushButton(
+        standard_icon(standard_pixmap.SP_FileDialogDetailedView), tr("debug.edit_io_labels")
+    )
+    owner.btn_debug_io_labels.setStyleSheet(compact_btn)
+    owner.btn_debug_io_labels.clicked.connect(lambda: edit_io_labels(owner))
+    io_ctrl_layout.addWidget(owner.btn_debug_io_labels)
+
     io_left_vbox.addWidget(io_ctrl_w)
     io_left_vbox.addSpacing(4)
 
@@ -99,6 +117,18 @@ def build_io_debug_page(
     owner.lbl_debug_io_mapping_summary.setStyleSheet(f"color:{text_dim};font-size:11px;")
     io_status_layout.addWidget(owner.lbl_debug_io_mapping_summary)
 
+    owner.lbl_debug_lamp_status = QtWidgets.QLabel()
+    owner.lbl_debug_lamp_status.setWordWrap(True)
+    owner.lbl_debug_lamp_status.setStyleSheet(f"color:{text_light};font-size:12px;border:none;")
+    owner.lbl_debug_lamp_status.hide()
+    io_status_layout.addWidget(owner.lbl_debug_lamp_status)
+
+    owner.btn_debug_lamp_auto = QtWidgets.QPushButton(tr("debug.lamp_test.restore"))
+    owner.btn_debug_lamp_auto.setStyleSheet(compact_btn)
+    owner.btn_debug_lamp_auto.clicked.connect(lambda: finish_lamp_test(owner, refresh=True))
+    owner.btn_debug_lamp_auto.hide()
+    io_status_layout.addWidget(owner.btn_debug_lamp_auto)
+
     io_left_vbox.addWidget(io_status_w)
     io_left_vbox.addStretch(1)
     io_main.addWidget(io_left)
@@ -123,12 +153,13 @@ def build_io_debug_page(
     io_panel_layout.setSpacing(16)
 
     channel_card_css = f"QFrame{{background:{panel_bg};border:1px solid #4f4f4f;border-radius:8px;}}"
-    di_indicator_off = "background:#7a7a7a;border:2px solid #9a9a9a;border-radius:16px;"
+    di_indicator_off = "background:#7a7a7a;border:2px solid #9a9a9a;border-radius:11px;"
     do_button_css = (
         "QPushButton{background:#4a4a4a;color:#d8d8d8;border:1px solid #666666;"
         "border-radius:6px;padding:8px 6px;font-size:12px;font-weight:bold;}"
         "QPushButton:hover:!disabled{background:#5b5b5b;}"
         "QPushButton:checked{background:#1f9d55;color:white;border:1px solid #1f9d55;}"
+        "QPushButton:checked:disabled{background:#28543e;color:#e2f5e8;border:1px solid #599574;}"
         "QPushButton:disabled{background:#363636;color:#737373;border:1px solid #474747;}"
     )
 
@@ -137,15 +168,14 @@ def build_io_debug_page(
     io_panel_layout.addWidget(owner.lbl_di_title)
 
     di_grid = QtWidgets.QGridLayout()
-    di_grid.setHorizontalSpacing(10)
-    di_grid.setVerticalSpacing(10)
+    di_grid.setHorizontalSpacing(5)
+    di_grid.setVerticalSpacing(5)
     for channel in range(16):
         card = QtWidgets.QFrame()
         card.setStyleSheet(channel_card_css)
-        card.setVisible(False)
         card_layout = QtWidgets.QVBoxLayout(card)
-        card_layout.setContentsMargins(8, 8, 8, 8)
-        card_layout.setSpacing(6)
+        card_layout.setContentsMargins(4, 5, 4, 5)
+        card_layout.setSpacing(3)
 
         title = QtWidgets.QLabel(f"DI_{channel}")
         title.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
@@ -153,12 +183,13 @@ def build_io_debug_page(
         card_layout.addWidget(title)
 
         indicator = QtWidgets.QLabel()
-        indicator.setFixedSize(32, 32)
+        indicator.setFixedSize(22, 22)
         indicator.setStyleSheet(di_indicator_off)
         indicator.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         card_layout.addWidget(indicator, alignment=QtCore.Qt.AlignmentFlag.AlignCenter)
 
-        hint = QtWidgets.QLabel(tr("debug.unmapped"))
+        hint = QtWidgets.QLabel(tr("debug.io_not_sampled"))
+        hint.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         hint.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         hint.setWordWrap(True)
         hint.setStyleSheet(f"color:{text_dim};font-size:9px;border:none;")
@@ -169,6 +200,8 @@ def build_io_debug_page(
         owner._debug_di_hints[channel] = hint
         di_grid.addWidget(card, channel // 8, channel % 8)
 
+    for grid_column in range(8):
+        di_grid.setColumnStretch(grid_column, 1)
     io_panel_layout.addLayout(di_grid)
 
     owner.lbl_do_title = QtWidgets.QLabel(tr("debug.do_control"))
@@ -176,15 +209,14 @@ def build_io_debug_page(
     io_panel_layout.addWidget(owner.lbl_do_title)
 
     do_grid = QtWidgets.QGridLayout()
-    do_grid.setHorizontalSpacing(10)
-    do_grid.setVerticalSpacing(10)
+    do_grid.setHorizontalSpacing(5)
+    do_grid.setVerticalSpacing(5)
     for channel in range(16):
         card = QtWidgets.QFrame()
         card.setStyleSheet(channel_card_css)
-        card.setVisible(False)
         card_layout = QtWidgets.QVBoxLayout(card)
-        card_layout.setContentsMargins(8, 8, 8, 8)
-        card_layout.setSpacing(6)
+        card_layout.setContentsMargins(4, 5, 4, 5)
+        card_layout.setSpacing(3)
 
         button = QtWidgets.QPushButton(f"DO_{channel}")
         button.setCheckable(True)
@@ -196,7 +228,8 @@ def build_io_debug_page(
         )
         card_layout.addWidget(button)
 
-        hint = QtWidgets.QLabel(tr("debug.unmapped"))
+        hint = QtWidgets.QLabel(tr("debug.io_not_sampled"))
+        hint.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         hint.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
         hint.setWordWrap(True)
         hint.setStyleSheet(f"color:{text_dim};font-size:9px;border:none;")
@@ -207,9 +240,14 @@ def build_io_debug_page(
         owner._debug_do_hints[channel] = hint
         do_grid.addWidget(card, channel // 8, channel % 8)
 
+    for grid_column in range(8):
+        do_grid.setColumnStretch(grid_column, 1)
     io_panel_layout.addLayout(do_grid)
     io_panel_layout.addStretch(1)
 
-    io_right_vbox.addWidget(io_panel_w)
-    io_right_vbox.addStretch(1)
+    scroll = QtWidgets.QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+    scroll.setWidget(io_panel_w)
+    io_right_vbox.addWidget(scroll, 1)
     io_main.addWidget(io_right, 1)

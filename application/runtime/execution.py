@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from domain import aggregate_runtime_outcome, recipe_name_from_path
+from common.localization_methods import SHAPE_METHODS, SUPPORTED_LOC_METHODS
 from common.algorithm_codes import learning_backbone_storage_code
 from common.camera_roles import configured_camera_roles, camera_index_for_role
 from services import lens_correction
@@ -21,6 +22,7 @@ from .capture_channels import (
     light_output_index,
     physical_connected_roles,
     required_runtime_roles,
+    shared_camera_channels,
 )
 from .preview_frame import RuntimePreviewFrame, build_runtime_preview_frame, export_runtime_preview_frame
 
@@ -484,10 +486,10 @@ def _warm_runtime_models(runtime, enabled_items: list[object]) -> None:
             from shape.core import locator as shape_locator
             from ncc import locator as ncc_locator
             method = runtime._runtime_context.loc_method_for_role(role)
-            if method == "shape":
-                if not shape_locator.recipe_is_ready(product_dir, role):
+            if method in SHAPE_METHODS:
+                if not shape_locator.recipe_is_ready(product_dir, role, method):
                     raise lens_correction.LensCorrectionError(f"{role}: create the Shape template for this calibration first")
-                recipe = shape_locator.load_recipe_for_product(product_dir, role)
+                recipe = shape_locator.load_recipe_for_product(product_dir, role, method)
                 lens_correction.validate_prepared_path(recipe.reference_image, product_dir, role)
             elif method == "ncc" and not ncc_locator.model_is_ready(product_dir, role):
                 raise lens_correction.LensCorrectionError(f"{role}: create the NCC template for this calibration first")
@@ -548,7 +550,7 @@ def _unsupported_localization_roles(runtime, roles) -> list[str]:
             if callable(method_getter)
             else getattr(runtime._runtime_context, "loc_method", "")
         )
-        if str(method or "").strip().lower() not in {"shape", "ncc"}:
+        if str(method or "").strip().lower() not in SUPPORTED_LOC_METHODS:
             unsupported_roles.append(role)
     return unsupported_roles
 
@@ -625,14 +627,14 @@ def _channel_int(channel: dict, key: str, default: int) -> int:
         return int(default)
 
 
-def _apply_capture_channel_camera_settings(runtime, channel: dict) -> None:
+def _apply_capture_channel_camera_settings(runtime, channel: dict) -> str:
     from . import controller as runtime_controller_module
 
     if runtime._frame_grab_service is None or runtime_controller_module.HikCameraSettings is None:
-        return
+        return "unavailable"
     physical_role = str(channel.get("physical_role", "")).strip()
     if not physical_role:
-        return
+        return "unavailable"
     device = runtime._frame_grab_service.get_device(physical_role)
     serial = str(getattr(device, "serial_number", "") or "").strip()
     payload = runtime._camera_settings_store.load_for_role(physical_role, serial=serial) or {}
@@ -646,12 +648,18 @@ def _apply_capture_channel_camera_settings(runtime, channel: dict) -> None:
             force_trigger_mode="software",
         )
     )
+    if channel.get("shared_camera"):
+        prepare = getattr(device, "prepare_software_capture", None)
+        if callable(prepare):
+            return "reused" if prepare(settings) else "configured"
     device.apply_settings(settings)
+    return "configured"
 
 
 def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cycle=None, channels_override=None):
     from . import controller as runtime_controller_module
 
+    panel_owned = motion_cycle is not None and motion_cycle is getattr(runtime, "_panel_cycle", None)
     channels = channels_for_roles(runtime, requested_roles) if channels_override is None else channels_override
     decision = runtime._scheduler.begin_precheck()
     if not decision.allowed:
@@ -670,7 +678,7 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
     started_at = time.perf_counter()
     camera_outcomes = {}
     try:
-        if motion_cycle is not None:
+        if motion_cycle is not None and not panel_owned:
             motion_cycle.start()
         runtime._tower_light_controller.enter_inspecting()
         try:
@@ -684,10 +692,12 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
             )
         except Exception:
             pass
+        shared = shared_camera_channels(channels)
         for channel in channels:
             virtual_role = str(channel.get("role", "")).strip()
             physical_role = str(channel.get("physical_role", "")).strip()
-            light_index = light_output_index(channel)
+            # All positions share the single camera light on this cabinet.
+            light_index = 1 if panel_owned else light_output_index(channel)
             virtual_index = camera_index_for_role(virtual_role, default=light_index)
 
             if motion_cycle is not None:
@@ -704,13 +714,18 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
             except Exception:
                 pass
             try:
+                setup = "preserved"
                 if not channel.get("preserve_camera_settings", False):
-                    _apply_capture_channel_camera_settings(runtime, channel)
+                    setup = _apply_capture_channel_camera_settings(
+                        runtime, dict(channel, shared_camera=physical_role in shared),
+                    )
                     if hasattr(runtime._light_controller, "set_camera_light_mode"):
                         runtime._light_controller.set_camera_light_mode(light_index, "board_io")
+                configured_at = time.perf_counter()
                 try:
                     runtime._light_controller.prepare_capture(light_index)
                     light_prepared = True
+                    light_on_at = time.perf_counter()
                     requires_stable_delay = True
                     requires_stable_delay_getter = getattr(
                         runtime._light_controller,
@@ -722,16 +737,37 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                     stable_delay_ms = _channel_int(channel, "stable_delay_ms", 50)
                     if stable_delay_ms > 0 and requires_stable_delay:
                         time.sleep(stable_delay_ms / 1000.0)
+                    stable_at = time.perf_counter()
                     if motion_cycle is not None:
                         motion_cycle.check_stationary()
+                        motion_cycle.report("capturing")
                     runtime._scheduler.on_capture_started(virtual_index)
+                    grab_at = time.perf_counter()
                     frame = runtime._frame_grab_service.capture_once(physical_role, timeout_ms=1000)
+                    received_at = time.perf_counter()
                 finally:
                     if light_prepared:
                         runtime._light_controller.finish_capture(light_index)
-                capture_ms = (time.perf_counter() - capture_t0) * 1000.0
+                finished_at = time.perf_counter()
+                capture_ms = (finished_at - capture_t0) * 1000.0
                 if motion_cycle is not None:
                     motion_cycle.check_stationary()
+                    motion_cycle.report("inspecting")
+                if physical_role in shared:
+                    try:
+                        runtime.logAppended.emit(
+                            f"[capture-stage] logical={virtual_role} physical={physical_role} "
+                            f"frame={getattr(frame, 'frame_num', '-')} setup={setup} "
+                            f"setup_ms={(configured_at - capture_t0) * 1000:.1f} "
+                            f"light_on_ms={(light_on_at - configured_at) * 1000:.1f} "
+                            f"wait_ms={(stable_at - light_on_at) * 1000:.1f} "
+                            f"check_ms={(grab_at - stable_at) * 1000:.1f} "
+                            f"grab_ms={(received_at - grab_at) * 1000:.1f} "
+                            f"light_off_ms={(finished_at - received_at) * 1000:.1f} "
+                            f"total_ms={capture_ms:.1f}"
+                        )
+                    except Exception:
+                        pass
                 outcome = runtime._inspect_frame(
                     virtual_role,
                     frame,
@@ -767,7 +803,13 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                     pass
 
         if motion_cycle is not None:
-            motion_cycle.finish()
+            if motion_cycle.park_target is not None:
+                if (set(camera_outcomes) != set(motion_cycle.points)
+                        or any(o.result not in ("OK", "NG") for o in camera_outcomes.values())):
+                    raise RuntimeError("检测未完整结束，取消返回上下料避让点")
+                motion_cycle.return_to_park()
+            if not panel_owned:
+                motion_cycle.finish()
             motion_cycle.check()
         runtime._scheduler.on_inspecting_started()
         runtime._scheduler.on_aggregating_started()

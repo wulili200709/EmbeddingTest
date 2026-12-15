@@ -1204,10 +1204,13 @@ class RuntimeModePage(QtWidgets.QWidget):
             editor.setText(str(serial or "").strip())
 
     @QtCore.Slot(bool)
-    def set_ng_box_signal(self, active: bool) -> None:
+    def set_ng_box_signal(self, active: bool, input_name: str = "DI2") -> None:
         color = "#00dd66" if active else "#666666"
         self.lbl_ng_box_signal.setStyleSheet(f"color:{color};font-size:12px;")
-        self.lbl_ng_box_signal.setText("● DI2 / NG 盒：" + ("有信号" if active else "无信号"))
+        if input_name:
+            self.lbl_ng_box_signal.setText(f"● {input_name} / NG 盒：" + ("有信号" if active else "无信号"))
+        else:
+            self.lbl_ng_box_signal.setText("● NG 盒未配置")
 
     def release_password(self) -> str:
         return self.edit_release_password.text()
@@ -1942,6 +1945,10 @@ class RuntimeModePage(QtWidgets.QWidget):
             and required_roles.issubset(self._active_role_set)
             and all(self._has_enabled_items(role) for role in required_roles)
         )
+        if getattr(self, "axis_panel_mode", False):
+            allow_full_trigger = False
+            required_roles = set()
+            can_trigger = False
         self.btn_simulate_foot.setEnabled(allow_full_trigger)
         self.btn_trigger.setEnabled(allow_full_trigger)
         for role in CAMERA_ROLES:

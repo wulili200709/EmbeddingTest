@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import Optional
 
 from PySide6 import QtCore, QtWidgets
@@ -220,6 +221,36 @@ class SampleListController:
             after_value=normalized_target,
         )
         self.select_path_in_current_tab(target_path)
+
+    def add_capture(self, path: Path, *, training: bool) -> str:
+        """Register a committed shot without reloading other images on each capture."""
+        if not self.owner.window()._has_permission("sample.manage"):
+            raise PermissionError("没有样本管理权限")
+        if path.parent != Path(self.owner.session.product_dir) / "debug_capture":
+            raise ValueError("产品已切换，图片保留在原产品目录")
+        if self.owner._defer_initial_session_load:
+            raise RuntimeError("产品样本列表尚未加载")
+        source = str(path)
+        role = camera_role_from_path(source)
+        if not role:
+            raise ValueError("无法识别图片所属通道")
+        files = self.owner.train_files if training else self.owner.test_files
+        if source not in files:
+            files.append(source)
+            try:
+                self.owner._save_session()
+            except Exception:
+                files.remove(source)
+                raise
+            if training:
+                self.owner._clear_training_roi_review_state(role)
+            self._audit("添加样本", target=source, after_value="TRAIN" if training else "TEST")
+        return role
+
+    def show_capture(self, path: str, *, training: bool) -> None:
+        with QtCore.QSignalBlocker(self.owner.tabs):
+            self.owner.tabs.setCurrentIndex(0 if training else 1)
+        self.select_path_in_current_tab(path)
 
     def add_images_to(self, kind: str) -> None:
         if not self._require_manage_permission("添加样本"):

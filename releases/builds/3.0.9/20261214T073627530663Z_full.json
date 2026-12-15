@@ -1,0 +1,244 @@
+{
+  "schema_version": 1,
+  "record_id": "20261214T073627530663Z_full",
+  "status": "built",
+  "product_name": "LC System",
+  "version": "3.0.9",
+  "windows_version": [
+    3,
+    0,
+    9,
+    0
+  ],
+  "build_id": "20261214T073627530663Z",
+  "built_at_utc": "2026-12-14T07:36:27+00:00",
+  "python_version": "3.12.6",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "source": {
+    "commit": "d84c1570f484a8f7f5a8490aab54acbaad9d0133",
+    "branch": "backup/embeddingtest-local",
+    "dirty": true,
+    "working_tree_changes": [
+      "M .gitignore",
+      " M LC_System.spec",
+      " M VERSION",
+      " M application/auto_roi_service.py",
+      " M application/product_session.py",
+      " M application/runtime/controller.py",
+      " M application/runtime/execution.py",
+      " M application/runtime/hardware.py",
+      " M application/runtime/motion.py",
+      " M application/runtime_context.py",
+      " M build_py312.ps1",
+      " M build_release.bat",
+      " M devices/io_mapping.py",
+      " M docs/PACKAGING.md",
+      " M infrastructure/audit_store.py",
+      " M releases/VERSION_HISTORY.txt",
+      " M releases/history.json",
+      " M releases/notes/3.0.8.json",
+      " M services/automatic_motion.py",
+      " M services/camera.py",
+      " M services/manual_motion.py",
+      " M shape/core/locator.py",
+      " M shape/core/recipe.py",
+      " M shape/core/roi_follow.py",
+      " M shape/like_matcher.py",
+      " M tests/test_automatic_motion.py",
+      " M tests/test_build_artifact_paths.py",
+      " M tests/test_localization_groups_i18n.py",
+      " M tests/test_localization_groups_main_integration.py",
+      " M tests/test_localization_groups_ui.py",
+      " M tests/test_software_version_updates.py",
+      " M tests/test_station_ng_interlock.py",
+      " M ui/debug/tool_page/auto_roi.py",
+      " M ui/debug/tool_page/auto_roi_flow.py",
+      " M ui/debug/tool_page/auto_roi_reference_flow.py",
+      " M ui/debug/tool_page/bindings.py",
+      " M ui/debug/tool_page/camera_debug.py",
+      " M ui/debug/tool_page/debug_io_flow.py",
+      " M ui/debug/tool_page/io_debug_view.py",
+      " M ui/debug/tool_page/page.py",
+      " M ui/debug/tool_page/roi_ops.py",
+      " M ui/debug/tool_page/sample_auto_roi_dialog.py",
+      " M ui/debug/tool_page/test_runner.py",
+      " M ui/debug_main_window.py",
+      " M ui/i18n.py",
+      " M ui/manual_motion_dialog.py",
+      " M ui/runtime/runtime_mode_pyside6.py",
+      " M ui/shape_template/template_build_worker.py",
+      " M ui/shape_template/template_page_pyside6.py",
+      " M ui/shape_template/template_page_utils.py",
+      " M ui/shell/chrome.py",
+      " M ui/shell/layout.py",
+      " M ui/shell/main_window.py",
+      " M ui/shell/runtime_bridge.py",
+      " M ui/shell/support.py",
+      " M ui/tool_icons.py",
+      " M ui/window_common.py",
+      "?? .cache/io_mapping_axis_editor.png",
+      "?? .cache/io_mapping_editor.png",
+      "?? .cache/motion_ui_1024.png",
+      "?? .cache/motion_ui_1320.png",
+      "?? _dev_only/vendor/shape_gradient/",
+      "?? application/runtime/axis_panel.py",
+      "?? application/runtime/manual_preview.py",
+      "?? common/localization_methods.py",
+      "?? config/defaults/io_mapping_axis.json",
+      "?? docs/dual_axis_io.md",
+      "?? releases/builds/3.0.8/20261208T065849996312Z_full.json",
+      "?? releases/builds/3.0.9/",
+      "?? releases/notes/3.0.9.json",
+      "?? services/machine_io.py",
+      "?? shape/gradient_detector.py",
+      "?? shape_gradient.cp312-win_amd64.pyd",
+      "?? tests/test_axis_panel.py",
+      "?? tests/test_incremental_release.py",
+      "?? tests/test_io_debug_channels.py",
+      "?? tests/test_manual_motion_preview.py",
+      "?? tests/test_shape_gradient_tool.py",
+      "?? tools/incremental_release.py",
+      "?? tools/templates/default_session/",
+      "?? ui/debug/tool_page/io_labels.py",
+      "?? ui/manual_motion_preview.py",
+      "?? ui/shell/motion_bar.py"
+    ],
+    "source_sha256": "7c8ac9b64c1ba55e368f3863d292b0466c829f75bba364128a32c2e8fef587b6",
+    "recent_commits": [
+      {
+        "commit": "d84c1570f484a8f7f5a8490aab54acbaad9d0133",
+        "date": "2026-12-07T16:41:26+08:00",
+        "subject": "update no ng box io"
+      },
+      {
+        "commit": "8ddadef6d4f1befff636f8abc95834bf87473950",
+        "date": "2026-11-27T15:00:08+08:00",
+        "subject": "upgrade to V3.0.8"
+      },
+      {
+        "commit": "d178cbad084ca8257940df32ac917dd7634122b2",
+        "date": "2026-11-25T17:35:03+08:00",
+        "subject": "add new function in shapemodel for group search"
+      },
+      {
+        "commit": "f70ba832ff25f5e00813bca6fbdf7dae87a6baab",
+        "date": "2026-11-25T16:45:15+08:00",
+        "subject": "chore: stop tracking generated reports"
+      },
+      {
+        "commit": "437ef1ad7bbfb353154c11d792c24e2b416dcb7b",
+        "date": "2026-11-22T15:56:27+08:00",
+        "subject": "add yolon for class"
+      },
+      {
+        "commit": "555efd0368a46becffef3a4e530d393022c277c6",
+        "date": "2026-11-20T16:24:28+08:00",
+        "subject": "update"
+      },
+      {
+        "commit": "716079580e66e55b5bbafbecf2985a895566f062",
+        "date": "2026-10-10T09:39:38+08:00",
+        "subject": "backup"
+      },
+      {
+        "commit": "7c954e018c9c822fb06b92a65c270d2022b0e124",
+        "date": "2026-09-06T07:47:43+08:00",
+        "subject": "update 多针尖检测"
+      },
+      {
+        "commit": "a5c0b5ef26bc8b6d8c45022ec03c8635df39d7ec",
+        "date": "2026-09-05T18:00:47+08:00",
+        "subject": "针点检测和多针点检测"
+      },
+      {
+        "commit": "f9646ce4c04c5ebe972fa2de9d0ca0e9caaa4030",
+        "date": "2026-09-04T13:52:32+08:00",
+        "subject": "update mainlite"
+      },
+      {
+        "commit": "afdbd9ca94786841b7fe481f4f1a8c774ee70e38",
+        "date": "2026-08-31T16:07:17+08:00",
+        "subject": "Remove node_modules folder from repository"
+      },
+      {
+        "commit": "fe018c6d52f68d32d8deb2531ffaeb0f804be010",
+        "date": "2026-08-31T15:59:57+08:00",
+        "subject": "优化训练不重新匹配模板只根据ROI当前标注得训练,标注页面支持平移"
+      },
+      {
+        "commit": "fca649463fab3ebc591289e8610ec8b261e2e0fe",
+        "date": "2026-08-20T10:35:07+08:00",
+        "subject": "Remove BUG folder"
+      },
+      {
+        "commit": "90ce99ea2c5725e3db15422cba35152e7cf8d528",
+        "date": "2026-08-20T10:32:24+08:00",
+        "subject": "version 3.0.3"
+      },
+      {
+        "commit": "318798d2cdc82318096620f05b027c78ad77cd6b",
+        "date": "2026-08-18T10:22:35+08:00",
+        "subject": "三通道切换到两通道运行界面显示通道3的bug"
+      },
+      {
+        "commit": "a32e4f1719198c784052b93f34fce03f52fb39c5",
+        "date": "2026-08-11T11:11:37+08:00",
+        "subject": "optimize three cameras sequence"
+      },
+      {
+        "commit": "3b1317494b0b170b16c15dafc70d9ab6edc273a2",
+        "date": "2026-08-07T22:30:03+08:00",
+        "subject": "optimize multi cmeras"
+      },
+      {
+        "commit": "bf7841fc1bbb13b5657495a3268525e87e893072",
+        "date": "2026-08-07T13:44:30+08:00",
+        "subject": "optimize speed using chunk in CPU"
+      },
+      {
+        "commit": "2035a433bf7a41dd420d0f6f1aee80e9ae71e42b",
+        "date": "2026-08-07T10:36:28+08:00",
+        "subject": "fix open mvs and refresh time"
+      },
+      {
+        "commit": "14cb99a4d5422185cd09ee56a36a100cb64c56e3",
+        "date": "2026-08-06T22:47:19+08:00",
+        "subject": "add exception logs"
+      }
+    ],
+    "previous_release_commit": "d84c1570f484a8f7f5a8490aab54acbaad9d0133",
+    "changes_since_previous_release": []
+  },
+  "release_notes": {
+    "version": "3.0.9",
+    "date": "2026-12-14",
+    "changes": [
+      "本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。",
+      "I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。",
+      "打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。",
+      "外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。",
+      "定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。",
+      "按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。",
+      "选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。",
+      "双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。",
+      "普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。",
+      "双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。",
+      "正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。",
+      "升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。",
+      "自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。",
+      "在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。",
+      "完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。",
+      "在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。",
+      "可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。",
+      "加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。",
+      "运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。"
+    ]
+  },
+  "recorded_at": "2026-12-14T15:37:09+08:00",
+  "release_folder": "C:\\Users\\goney\\Desktop\\MatchTemplate2\\EmbeddingTest\\artifacts\\packages\\full\\LC System V3.0.9-20261214_153709_0424210",
+  "executable": {
+    "name": "LC System.exe",
+    "size_bytes": 68609161,
+    "sha256": "39d202803a082cf4effdb59060223c59026ab675f021bb1aa1f7c72ffb84c14b"
+  }
+}

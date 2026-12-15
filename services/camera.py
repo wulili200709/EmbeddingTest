@@ -282,6 +282,9 @@ class HikCameraDevice:
         self.camera_info = camera_info
         self._device_info = _copy_device_info(device_info)
         self._settings = settings or HikCameraSettings()
+        # Only a full, successful configuration of this handle can be reused.
+        self._applied_settings: HikCameraSettings | None = None
+        self._discard_pending_frames = False
         self._camera: MvCamera | None = None
         self._lock = threading.RLock()
         self._is_open = False
@@ -299,6 +302,12 @@ class HikCameraDevice:
     def is_grabbing(self) -> bool:
         return self._is_grabbing
 
+    @property
+    def settings(self) -> HikCameraSettings:
+        """Current immutable settings, for restoring temporary acquisition overrides."""
+        with self._lock:
+            return self._settings
+
     def open(self) -> None:
         with self._lock:
             if self._is_open:
@@ -315,6 +324,9 @@ class HikCameraDevice:
                 self._is_open = True
                 self.apply_settings(self._settings)
             except Exception:
+                self._camera = None
+                self._is_open = False
+                self._applied_settings = None
                 try:
                     camera.MV_CC_CloseDevice()
                 finally:
@@ -323,6 +335,8 @@ class HikCameraDevice:
 
     def close(self) -> None:
         with self._lock:
+            self._applied_settings = None
+            self._discard_pending_frames = False
             camera = self._require_camera(allow_closed=True)
             if camera is None:
                 return
@@ -339,10 +353,26 @@ class HikCameraDevice:
                     self._is_grabbing = False
                     self._is_open = False
 
+    def prepare_software_capture(self, settings: HikCameraSettings) -> bool:
+        """Keep a shared camera armed. Return True when no SDK setup was needed."""
+        if settings.trigger_mode != "software":
+            raise ValueError("Shared capture requires software trigger mode")
+        with self._lock:
+            camera = self._require_camera()
+            if self._applied_settings == settings and self._is_grabbing and not self._discard_pending_frames:
+                return True
+            if self._applied_settings != settings:
+                self.apply_settings(settings)
+            self.start_grabbing()
+            if self._discard_pending_frames:
+                _raise_for_code(camera.MV_CC_ClearImageBuffer(), "clear buffered frames after failed capture")
+                self._discard_pending_frames = False
+            return False
+
     def apply_settings(self, settings: HikCameraSettings) -> None:
         with self._lock:
             camera = self._require_camera()
-            self._settings = settings
+            self._applied_settings = None
             was_grabbing = self._is_grabbing
 
             if was_grabbing:
@@ -355,8 +385,8 @@ class HikCameraDevice:
             try:
                 self._apply_trigger_mode_only(settings.trigger_mode)
 
-                camera.MV_CC_SetEnumValueByString("ExposureAuto", "Off")
-                camera.MV_CC_SetEnumValueByString("GainAuto", "Off")
+                exposure_auto = camera.MV_CC_SetEnumValueByString("ExposureAuto", "Off")
+                gain_auto = camera.MV_CC_SetEnumValueByString("GainAuto", "Off")
 
                 if settings.exposure_time_us is not None:
                     _raise_for_code(
@@ -395,10 +425,16 @@ class HikCameraDevice:
                         "MV_CC_StartGrabbing after applying settings",
                     )
                     self._is_grabbing = True
+            self._settings = settings
+            # Older cameras may not expose the auto nodes. Retain the original
+            # per-shot setup on those devices instead of assuming manual control.
+            if exposure_auto == SDK_OK and gain_auto == SDK_OK:
+                self._applied_settings = settings
 
     def set_trigger_mode(self, trigger_mode: str) -> None:
         with self._lock:
             camera = self._require_camera()
+            self._applied_settings = None
             was_grabbing = self._is_grabbing
             normalized = str(trigger_mode or "").strip().lower()
 
@@ -435,6 +471,7 @@ class HikCameraDevice:
     def stop_grabbing(self) -> None:
         with self._lock:
             camera = self._require_camera()
+            self._applied_settings = None
             if not self._is_grabbing:
                 return
             _raise_for_code(camera.MV_CC_StopGrabbing(), "MV_CC_StopGrabbing")
@@ -448,27 +485,38 @@ class HikCameraDevice:
     def capture_one_frame(self, timeout_ms: int = 1000) -> HikFrame:
         with self._lock:
             camera = self._require_camera()
-            self.start_grabbing()
-            if self._settings.trigger_mode.lower() == "software":
-                self.trigger_once()
-
-            frame = MV_FRAME_OUT()
-            ctypes.memset(ctypes.byref(frame), 0, ctypes.sizeof(MV_FRAME_OUT))
-            _raise_for_code(camera.MV_CC_GetImageBuffer(frame, int(timeout_ms)), "MV_CC_GetImageBuffer")
             try:
-                frame_len = int(frame.stFrameInfo.nFrameLen)
-                payload = ctypes.string_at(frame.pBufAddr, frame_len)
-                return HikFrame(
-                    camera_serial=self.serial_number,
-                    width=int(frame.stFrameInfo.nWidth or frame.stFrameInfo.nExtendWidth),
-                    height=int(frame.stFrameInfo.nHeight or frame.stFrameInfo.nExtendHeight),
-                    pixel_type=int(frame.stFrameInfo.enPixelType),
-                    frame_num=int(frame.stFrameInfo.nFrameNum),
-                    host_timestamp=int(frame.stFrameInfo.nHostTimeStamp),
-                    data=payload,
-                )
-            finally:
-                camera.MV_CC_FreeImageBuffer(frame)
+                self.start_grabbing()
+                if self._settings.trigger_mode.lower() == "software":
+                    self.trigger_once()
+                return self._read_frame(camera, timeout_ms)
+            except Exception:
+                # A timed-out trigger may still produce a late frame. Never
+                # reuse this stream as-is or replay the failed trigger.
+                self._applied_settings = None
+                self._discard_pending_frames = True
+                raise
+
+    def _read_frame(self, camera, timeout_ms: int) -> HikFrame:
+        frame = MV_FRAME_OUT()
+        ctypes.memset(ctypes.byref(frame), 0, ctypes.sizeof(MV_FRAME_OUT))
+        _raise_for_code(camera.MV_CC_GetImageBuffer(frame, int(timeout_ms)), "MV_CC_GetImageBuffer")
+        try:
+            frame_len = int(frame.stFrameInfo.nFrameLen)
+            payload = ctypes.string_at(frame.pBufAddr, frame_len)
+            return HikFrame(
+                camera_serial=self.serial_number,
+                width=int(frame.stFrameInfo.nWidth or frame.stFrameInfo.nExtendWidth),
+                height=int(frame.stFrameInfo.nHeight or frame.stFrameInfo.nExtendHeight),
+                pixel_type=int(frame.stFrameInfo.enPixelType),
+                frame_num=int(frame.stFrameInfo.nFrameNum),
+                host_timestamp=int(frame.stFrameInfo.nHostTimeStamp),
+                data=payload,
+            )
+        finally:
+            if camera.MV_CC_FreeImageBuffer(frame) != SDK_OK:
+                self._applied_settings = None
+                self._discard_pending_frames = True
 
     def get_float_value(self, key: str) -> float:
         with self._lock:
@@ -617,6 +665,11 @@ class HikCameraManager:
             opened[role] = self.open_camera(serial_number, settings=settings)
         return opened
 
+    def close_camera(self, device: HikCameraDevice) -> None:
+        with self._lock:
+            device.close()
+            self._opened_devices.remove(device)
+
     def _make_camera_info(self, index: int, device_info: MV_CC_DEVICE_INFO) -> HikCameraInfo:
         tlayer_type = int(device_info.nTLayerType)
         transport_layer = _transport_name(tlayer_type)
@@ -673,6 +726,20 @@ class FrameGrabService:
     def roles(self) -> list[str]:
         with self._lock:
             return list(self._devices_by_role.keys())
+
+    def connect_role(self, role: str, serial: str, *, settings: HikCameraSettings) -> None:
+        """Open or reopen one physical camera without closing the other roles."""
+        with self._lock:
+            for other, device in self._devices_by_role.items():
+                if other != role and device.serial_number == serial:
+                    raise HikCameraError(f"序列号 {serial} 已由 {other} 使用")
+            previous = self._devices_by_role.get(role)
+            if previous is not None:
+                self.manager.close_camera(previous)
+                del self._devices_by_role[role]
+            # A replugged device may have a different SDK descriptor.
+            self.manager.enumerate_cameras()
+            self._devices_by_role[role] = self.manager.open_camera(serial, settings=settings)
 
     def get_device(self, role: str) -> HikCameraDevice:
         with self._lock:

@@ -104,6 +104,31 @@ class AnnotationReadCacheTests(unittest.TestCase):
             image_pixmap_cache.pixmap_from_path(str(path))
             self.assertEqual(len(image_pixmap_cache._entries),0)
 
+    def test_custom_roi_found_by_autogen_is_visible_and_counted_for_its_camera(self):
+        from application.auto_roi_service import missing_roi_files
+        from domain.inspection_items import InspectionItem
+        from ui.debug.tool_page.page import ToolPage
+        from ui.debug.tool_page.roi_annotation_controller import RoiAnnotationController
+
+        image = str(self.write_geometry('cam3_sample', '下latch'))
+        owner = SimpleNamespace(
+            session=SimpleNamespace(product_dir=str(self.root)),
+            inspection_items=[
+                InspectionItem('roi1', '上latch', 'cam1', 'roi1'),
+                InspectionItem('下latch', 'roi1', 'cam3', '下latch'),
+                InspectionItem('helper', 'Anchor', 'cam3', 'anchor'),
+                InspectionItem('mask', 'Mask', 'cam3', 'anchor_mask'),
+            ],
+            _sample_roi_annotations_by_path={},
+        )
+        self.assertEqual(missing_roi_files([image], ['下latch']), [])
+        self.assertEqual(ToolPage._inspection_label_names_for_role(owner, 'cam3'), ['下latch'])
+        controller = RoiAnnotationController(owner)
+        self.assertEqual(controller.progress_for_path(image, 'cam3'), (0, 1))
+        controller.mark_all_ng(image, 'cam3')
+        self.assertEqual(controller.status_for_path(image, 'cam3', '下latch'), 'NG')
+        self.assertEqual(controller.progress_for_path(image, 'cam3'), (1, 1))
+
     def test_annotation_progress_uses_current_labels_and_changed_geometry(self):
         from ui.debug.tool_page.roi_annotation_controller import RoiAnnotationController
         from ui.i18n import tr

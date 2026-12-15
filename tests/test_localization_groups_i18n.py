@@ -70,6 +70,7 @@ class LocalizationGroupsLanguageTests(unittest.TestCase):
         self.flow._save()
         dialog = self.dialog
         item = self.flow._prepare_find()
+        dialog.chk_enable_groups.setChecked(True)
         failed = self.flow._result(gid, valid=False)
         failed.group_results[0].update(
             reason_code="ambiguous_peak", reason_params={"margin": .01, "minimum": .03},

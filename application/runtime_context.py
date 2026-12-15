@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Protocol
 
 import algorithms.lazy_api as qr_core
 import numpy as np
+from common.localization_methods import SHAPE_METHODS, normalize_loc_method as _normalize_loc_method
 from common.algorithm_codes import learning_backbone_storage_code
 from common.camera_roles import (
     CAMERA_ROLES,
@@ -84,15 +85,6 @@ def _measurement_execution_params(item, items, rows_by_key):
 
 def _camera_role_from_path(path: str) -> str:
     return camera_role_from_text(os.path.basename(str(path or "")), default=DEFAULT_CAMERA_ROLE)
-
-
-def _normalize_loc_method(method: object, *, default: str = "shape") -> str:
-    value = str(method or "").strip().lower()
-    if value == "line2dup":
-        value = "shape"
-    if value in {"shape", "ncc"}:
-        return value
-    return default if default in {"shape", "ncc"} else "shape"
 
 
 class RuntimePredictorProtocol(Protocol):
@@ -503,7 +495,7 @@ class ToolPageRuntimeContext:
 
         match_ms = None
         method = self.loc_method_for_role(camera_role)
-        if method == "shape":
+        if method in SHAPE_METHODS:
             recipe = tool_page.shape_recipe_for_role(camera_role)
             ref_image = tool_page.ref_image
             if recipe is not None and recipe.reference_image and os.path.exists(recipe.reference_image):
@@ -512,6 +504,7 @@ class ToolPageRuntimeContext:
                 recipe is not None and has_bound_localization_groups(recipe)
             ):
                 run = shape_locator.autogen_roi_json_from_shape_timed(
+                    method=method,
                     tgt_img_path=path,
                     ref_img_path=ref_image,
                     product_dir=tool_page.session.product_dir,
@@ -624,13 +617,14 @@ class ProductRuntimeContext:
         path = lens_correction.prepare_path(path, self.session.product_dir, camera_role)
         lens_correction.validate_prepared_path(path, self.session.product_dir, camera_role)
         method = self.loc_method_for_role(camera_role)
-        if method == "shape":
+        if method in SHAPE_METHODS:
             recipe = self._ensure_recipe_loaded(camera_role)
             ref_image = self._reference_image(recipe, camera_role)
             if (ref_image and os.path.exists(ref_image)) or (
                 recipe is not None and has_bound_localization_groups(recipe)
             ):
                 run = shape_locator.autogen_roi_json_from_shape_timed(
+                    method=method,
                     tgt_img_path=path,
                     ref_img_path=ref_image,
                     product_dir=self.session.product_dir,
@@ -721,13 +715,14 @@ class ProductRuntimeContext:
         path = lens_correction.prepare_path(path, self.session.product_dir, camera_role)
         lens_correction.validate_prepared_path(path, self.session.product_dir, camera_role)
         method = self.loc_method_for_role(camera_role)
-        if method == "shape":
+        if method in SHAPE_METHODS:
             recipe = self._ensure_recipe_loaded(camera_role)
             ref_image = self._reference_image(recipe, camera_role)
             if (ref_image and os.path.exists(ref_image)) or (
                 recipe is not None and has_bound_localization_groups(recipe)
             ):
                 run = shape_locator.autogen_roi_json_from_shape_timed(
+                    method=method,
                     tgt_img_path=path,
                     ref_img_path=ref_image,
                     product_dir=self.session.product_dir,
@@ -811,13 +806,14 @@ class ProductRuntimeContext:
         match_ms = 0.0
         roi_shapes: tuple[RuntimePreviewShape, ...] = ()
         method = self.loc_method_for_role(role)
-        if method == "shape":
+        if method in SHAPE_METHODS:
             recipe = self._ensure_recipe_loaded(role)
             ref_image = self._reference_image(recipe, role)
             if (ref_image and os.path.exists(ref_image)) or (
                 recipe is not None and has_bound_localization_groups(recipe)
             ):
                 run = shape_locator.autogen_runtime_roi_shapes_timed(
+                    method=method,
                     scene_bgr=image,
                     ref_img_path=ref_image,
                     product_dir=self.session.product_dir,
@@ -1239,11 +1235,11 @@ class ProductRuntimeContext:
         self._inspection_items = synced_items
 
     def _load_recipe_if_available(self, camera_role: str = "cam1"):
-        recipe_path = shape_locator.resolved_recipe_path_for_product(self.session.product_dir, camera_role)
+        recipe_path = shape_locator.resolved_recipe_path_for_product(self.session.product_dir, camera_role, self.loc_method_for_role(camera_role))
         if not os.path.exists(recipe_path):
             return None
         try:
-            return shape_locator.load_recipe_for_product(self.session.product_dir, camera_role)
+            return shape_locator.load_recipe_for_product(self.session.product_dir, camera_role, self.loc_method_for_role(camera_role))
         except Exception:
             return None
 
@@ -1271,7 +1267,7 @@ class ProductRuntimeContext:
 
     def _loc_output_labels(self, camera_role: str = "cam1") -> List[str]:
         method = self.loc_method_for_role(camera_role)
-        if method == "shape":
+        if method in SHAPE_METHODS:
             return self._shape_output_labels(camera_role)
         if method == "ncc":
             return self._ncc_output_labels(camera_role)
@@ -1286,6 +1282,8 @@ class ProductRuntimeContext:
                 )
             lens_correction.validate_prepared_path(reference, self.session.product_dir, camera_role)
             return reference
+        if getattr(recipe, "backend", "") == "gradient":
+            return str(getattr(recipe, "reference_image", "") or "")
         if (self._ref_image and os.path.exists(self._ref_image)
                 and not lens_correction.is_managed_image(self._ref_image)):
             return self._ref_image

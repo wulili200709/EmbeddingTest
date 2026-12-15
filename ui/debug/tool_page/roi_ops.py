@@ -7,6 +7,7 @@ from typing import List, Optional, Tuple
 
 from PySide6 import QtGui
 
+from common.localization_methods import SHAPE_METHODS
 from common import labelme_io
 from common.camera_roles import DEFAULT_CAMERA_ROLE, normalize_camera_role
 
@@ -136,11 +137,11 @@ def _set_overlay_shapes(tool_page, img_path: str, current_label: str) -> None:
     method_getter = getattr(tool_page, "loc_method_for_role", None)
     loc_method = method_getter(current_role) if callable(method_getter) else tool_page.loc_method
     recipe = tool_page.shape_recipe_for_role(current_role)
-    if loc_method == "shape":
+    if loc_method in SHAPE_METHODS:
         labels = [str(label).strip() for label in output_labels_from_shape_recipe(recipe) if str(label).strip()]
         visible_roi_labels = set(labels) if labels else None
 
-    if loc_method == "shape" and recipe is not None and recipe.search_points:
+    if loc_method in SHAPE_METHODS and recipe is not None and recipe.search_points:
         points = [
             (float(pt[0]), float(pt[1]))
             for pt in (recipe.search_points or [])
@@ -189,13 +190,17 @@ def _set_overlay_shapes(tool_page, img_path: str, current_label: str) -> None:
 
     seen_labels: set[str] = set()
     def roi_sort_key(label: str):
-        suffix = label[3:]
-        return (0, int(suffix)) if suffix.isdigit() else ((0, 0) if label == "roi" else (1, label))
+        suffix = label[3:] if label.startswith("roi") else ""
+        return (0, int(suffix)) if suffix.isdecimal() else ((0, 0) if label == "roi" else (1, label))
 
-    for label in sorted((label for label in shapes if label.startswith("roi")), key=roi_sort_key):
-        if visible_roi_labels is not None and label not in visible_roi_labels:
-            continue
-        if label == current_label:
+    # A recipe identifies its ROIs explicitly. Ignore unrelated LabelMe shapes.
+    roi_labels = (
+        shapes.keys() & visible_roi_labels
+        if visible_roi_labels is not None
+        else {label for label in shapes if label.startswith("roi")}
+    )
+    for label in sorted(roi_labels, key=roi_sort_key):
+        if not is_roi_label(label) or label == current_label:
             continue
         seen_labels.add(label)
         color, width, dash = _overlay_style_for_tool_label(tool_page, img_path, label)

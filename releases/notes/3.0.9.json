@@ -1,0 +1,286 @@
+{
+  "version": "3.0.9",
+  "date": "2026-12-14",
+  "changes": [
+    {
+      "id": "machine-io-axis-panel",
+      "time": "2026-12-08 16:37:00",
+      "type": "新增",
+      "summary": "普通与双轴设备 I/O 切换",
+      "details": "本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。"
+    },
+    {
+      "id": "io-debug-all-physical-channels",
+      "time": "2026-12-09 10:02:42",
+      "type": "优化",
+      "summary": "显示全部 16 路输入与 16 路输出",
+      "details": "I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。"
+    },
+    {
+      "id": "match-test-groups-off-by-default",
+      "time": "2026-12-10 09:47:34",
+      "type": "优化",
+      "summary": "匹配测试默认使用全局定位",
+      "details": "打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。"
+    },
+    {
+      "id": "standalone-shape-gradient-python",
+      "time": "2026-12-10 09:59:09",
+      "type": "新增",
+      "summary": "独立 Python 梯度模板匹配扩展",
+      "details": "外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。"
+    },
+    {
+      "id": "shape-gradient-localization-tool",
+      "time": "2026-12-10 10:15:07",
+      "type": "新增",
+      "summary": "Shape 梯度模板匹配工具",
+      "details": "定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。"
+    },
+    {
+      "id": "shape-gradient-large-template-search",
+      "time": "2026-12-10 10:39:27",
+      "type": "优化",
+      "summary": "加快大尺寸梯度模板的全图查找",
+      "details": "按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。"
+    },
+    {
+      "id": "manual-motion-remove-confirmation-checkbox",
+      "time": "2026-12-11 13:04:29",
+      "type": "优化",
+      "summary": "移除双轴手动调试确认框",
+      "details": "选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。"
+    },
+    {
+      "id": "dual-axis-foot-pedal-trigger",
+      "time": "2026-12-12 10:10:29",
+      "type": "修复",
+      "summary": "双轴面板支持脚踏触发检测",
+      "details": "双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。"
+    },
+    {
+      "id": "remove-machine-io-selector-from-motion-dialog",
+      "time": "2026-12-12 11:56:17",
+      "type": "优化",
+      "summary": "移除双轴调试页的本机 I/O 选择",
+      "details": "普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。"
+    },
+    {
+      "id": "axis-panel-ng-box-and-stop-polarity",
+      "time": "2026-12-12 18:06:27",
+      "type": "优化",
+      "summary": "双轴面板接入 NG 盒并修正停止信号极性",
+      "details": "双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。"
+    },
+    {
+      "id": "axis-di5-momentary-reset-button",
+      "time": "2026-12-12 20:06:17",
+      "type": "修复",
+      "summary": "双轴 DI5 按急停复位按钮处理",
+      "details": "正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。"
+    },
+    {
+      "id": "incremental-full-build",
+      "time": "2026-12-14 11:16:22",
+      "type": "优化",
+      "summary": "完整版增量打包",
+      "details": "升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。"
+    },
+    {
+      "id": "manual-motion-keep-camera-io",
+      "time": "2026-12-14 11:16:36",
+      "type": "优化",
+      "summary": "双轴手动调试保留相机和 I/O 连接",
+      "details": "自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。"
+    },
+    {
+      "id": "manual-motion-camera-light-preview",
+      "time": "2026-12-14 11:16:36",
+      "type": "新增",
+      "summary": "双轴示教取图与光源控制",
+      "details": "在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。"
+    },
+    {
+      "id": "full-build-default-only",
+      "time": "2026-12-14 11:38:52",
+      "type": "优化",
+      "summary": "发布包仅保留默认产品",
+      "details": "完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。"
+    },
+    {
+      "id": "io-panel-custom-channel-names",
+      "time": "2026-12-14 11:44:52",
+      "type": "新增",
+      "summary": "自定义 DI/DO 通道名称",
+      "details": "在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。"
+    },
+    {
+      "id": "axis-stop-lamp-follow-input-level",
+      "time": "2026-12-14 14:04:12",
+      "type": "新增",
+      "summary": "双轴按钮盒红灯可跟随停止输入电平",
+      "details": "可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。"
+    },
+    {
+      "id": "io-mapping-reject-duplicate-fields",
+      "time": "2026-12-14 14:04:12",
+      "type": "修复",
+      "summary": "识别 I/O 表中的重复字段",
+      "details": "加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。"
+    },
+    {
+      "id": "axis-panel-red-green-mutual-exclusion",
+      "time": "2026-12-14 15:35:05",
+      "type": "修复",
+      "summary": "按钮盒红灯和绿灯互斥",
+      "details": "运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。"
+    },
+    {
+      "id": "axis-di5-safety-ok-independent-curtain",
+      "time": "2026-12-14 16:04:39",
+      "type": "修复",
+      "summary": "双轴独立检查 DI5 安全反馈与 DI6 光栅",
+      "details": "开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。"
+    },
+    {
+      "id": "axis-panel-manual-lamp-test",
+      "time": "2026-12-14 16:23:00",
+      "type": "新增",
+      "summary": "双轴调试页支持按钮盒试灯",
+      "details": "停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。"
+    },
+    {
+      "id": "axis-debug-uniform-do-selection",
+      "time": "2026-12-14 16:41:50",
+      "type": "优化",
+      "summary": "统一双轴调试页 DO 按钮选中颜色",
+      "details": "DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。"
+    },
+    {
+      "id": "manual-sto-no-alarm-message",
+      "time": "2026-12-14 16:50:46",
+      "type": "优化",
+      "summary": "改进手动清除 STO 报警的提示",
+      "details": "双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。"
+    },
+    {
+      "id": "manual-motion-save-single-capture",
+      "time": "2026-12-14 17:04:54",
+      "type": "新增",
+      "summary": "双轴手动调试自动保存单次取图",
+      "details": "单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。"
+    },
+    {
+      "id": "axis-single-cycle-start-or-pedal",
+      "time": "2026-12-14 21:28:53",
+      "type": "新增",
+      "summary": "双轴支持绿钮或脚踏启动单件检测",
+      "details": "启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。"
+    },
+    {
+      "id": "manual-motion-connect-camera-in-preview",
+      "time": "2026-12-15 11:05:59",
+      "type": "修复",
+      "summary": "双轴手动调试页可直接连接和重连相机",
+      "details": "在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。"
+    },
+    {
+      "id": "manual-motion-async-png-save",
+      "time": "2026-12-15 11:06:48",
+      "type": "优化",
+      "summary": "加快双轴手动调试单次取图保存",
+      "details": "单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。"
+    },
+    {
+      "id": "manual-motion-capture-train-list",
+      "time": "2026-12-15 11:18:51",
+      "type": "修复",
+      "summary": "双轴单次取图自动加入训练样本",
+      "details": "手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。"
+    },
+    {
+      "id": "dual-axis-park-after-inspection",
+      "time": "2026-12-15 11:42:25",
+      "type": "新增",
+      "summary": "双轴检测后返回上下料避让点",
+      "details": "可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。"
+    },
+    {
+      "id": "shared-camera-preview-capture",
+      "time": "2026-12-15 11:42:25",
+      "type": "优化",
+      "summary": "相机调试与双轴示教共用预览和存图服务",
+      "details": "两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。"
+    },
+    {
+      "id": "sample-annotation-custom-roi-labels",
+      "time": "2026-12-15 13:21:30",
+      "type": "修复",
+      "summary": "样本标注显示自定义标签的 ROI",
+      "details": "模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。"
+    },
+    {
+      "id": "manual-m56s-sto-motion-alarm-reset",
+      "time": "2026-12-15 13:24:55",
+      "type": "新增",
+      "summary": "双轴手动调试可核对并清除 STO 组合报警",
+      "details": "当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。"
+    },
+    {
+      "id": "axis-start-feedback-diagnostics",
+      "time": "2026-12-15 14:27:38",
+      "type": "优化",
+      "summary": "记录双轴启动时的清警和使能反馈",
+      "details": "运行日志保留光栅及安全反馈变化、双轴启动各阶段的采样时间和 AL、SC，未确认使能时可在异常提示中查看轴号和当时的状态码。"
+    },
+    {
+      "id": "axis-enable-feedback-window",
+      "time": "2026-12-15 14:59:11",
+      "type": "修复",
+      "summary": "双轴启动等待伺服使能反馈",
+      "details": "单次使能后限时复查反馈，避免首次读回过早导致误报，运行栏显示等待轴号和中止原因，日志记录使能耗时，报警或安全信号中断时不续跑。"
+    },
+    {
+      "id": "manual-motion-default-servo",
+      "time": "2026-12-15 15:26:19",
+      "type": "优化",
+      "summary": "双轴手动调试默认选择实体伺服",
+      "details": "未连接时默认显示实体伺服的轴参数、示教点和避让点，保留离线模拟选项，不自动连接或改变产品运行方式。"
+    },
+    {
+      "id": "shared-camera-software-trigger-stream",
+      "time": "2026-12-15 15:51:33",
+      "type": "优化",
+      "summary": "共用相机保持采集并按点位软触发",
+      "details": "同一物理相机在参数一致时保持采集，各点位单独触发新图，参数变化时重新配置，详细诊断日志增加取图分段耗时。"
+    },
+    {
+      "id": "m56s-drive-alarm-diagnostics",
+      "time": "2026-12-15 15:55:38",
+      "type": "优化",
+      "summary": "双轴报警显示中文原因和排查提示",
+      "details": "按轴显示重载、堵转、防撞等报警，区分使能前已有故障和发出指令后读到的故障，并在日志保留原始码和停机时的使能与位置反馈。"
+    },
+    {
+      "id": "m56s-operator-alarm-reset",
+      "time": "2026-12-15 16:11:04",
+      "type": "新增",
+      "summary": "手动调试与运行页支持确认清除双轴报警",
+      "details": "停机后可核对并清除堵转、重载组合等当前报警，手动页可单独选轴，逐轴复核并读回结果，清警后不会自动启动。"
+    },
+    {
+      "id": "learning-crop-before-color-conversion",
+      "time": "2026-12-15 17:12:40",
+      "type": "优化",
+      "summary": "缩短学习工具多 ROI 推理前的图像处理时间",
+      "details": "运行时先裁出各检测区域，再处理遮罩和颜色转换，减少整帧复制，保留原有模型、输入尺寸和逐项判定。"
+    },
+    {
+      "id": "standard-learning-roi-color-conversion",
+      "time": "2026-12-15 17:25:04",
+      "type": "优化",
+      "summary": "加快标准学习工具的多 ROI 图像预处理",
+      "details": "相机检测时只对裁出的 ROI 转换颜色，减少多次转换整帧的开销，沿用已有模型、缩放补边方式和各项判定阈值。"
+    }
+  ]
+}

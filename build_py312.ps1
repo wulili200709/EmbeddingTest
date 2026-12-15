@@ -2,10 +2,16 @@ param(
     [string]$Version = "",
     [string]$PythonExe = "",
     [string]$OutputPath = "",
-    [switch]$SkipArchive
+    [switch]$SkipArchive,
+    [switch]$Archive,
+    [switch]$FullRebuild
 )
 
 $ErrorActionPreference = "Stop"
+if ($Archive -and $SkipArchive) {
+    throw "Choose either -Archive or -SkipArchive."
+}
+$timer = [System.Diagnostics.Stopwatch]::StartNew()
 
 $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $releaseTools = Join-Path $scriptRoot "tools\package_release.ps1"
@@ -17,6 +23,7 @@ $buildPaths = Resolve-LCBuildPaths -ScriptRoot $scriptRoot -Edition "full" -Outp
 $distPath = $buildPaths.DistPath
 $workPath = $buildPaths.WorkPath
 $specPath = Join-Path $scriptRoot "LC_System.spec"
+$cacheIndex = Join-Path $workPath "LC_System\release-cache.json"
 $metadataPath = $buildPaths.MetadataPath
 $metadata = New-LCBuildMetadata `
     -ScriptRoot $scriptRoot `
@@ -66,7 +73,18 @@ $env:LC_SYSTEM_VERSION_FILE = $metadata.VersionFile
 $env:LC_SYSTEM_VERSION_INFO = $metadata.ResourceFile
 $env:LC_SYSTEM_BUILD_MANIFEST = $metadata.ManifestFile
 try {
-    & $PythonExe -m PyInstaller --noconfirm --clean --distpath $distPath --workpath $workPath $specPath
+    $reuse = (-not $FullRebuild) -and (Test-Path -LiteralPath $cacheIndex -PathType Leaf)
+    if ($reuse) {
+        & $PythonExe -m PyInstaller --noconfirm --distpath $distPath --workpath $workPath $specPath "--" "--reuse"
+        # Only a rejected cache gets a second attempt. A genuine build error must be reported.
+        if ($LASTEXITCODE -eq 42) {
+            Write-Host "Cached inputs changed. Running a full build."
+            $reuse = $false
+        }
+    }
+    if (-not $reuse) {
+        & $PythonExe -m PyInstaller --noconfirm --clean --distpath $distPath --workpath $workPath $specPath
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "PyInstaller build failed."
     }
@@ -90,9 +108,10 @@ $release = Publish-LCReleaseFolder `
     -ReleaseFolderName "LC System V$Version" `
     -ArchiveFileName "LC_System_V$Version.zip" `
     -ScriptRoot $scriptRoot -PythonExe $PythonExe -ExeName "LC System.exe" `
-    -SkipArchive:$SkipArchive
+    -SkipArchive:(-not $Archive)
 
 Write-Host "Built LC System V${Version}: $($release.ReleasePath)"
 if ($release.ArchivePath) {
     Write-Host "Created release archive: $($release.ArchivePath)"
 }
+Write-Host ("Elapsed: {0:N1} seconds" -f $timer.Elapsed.TotalSeconds)

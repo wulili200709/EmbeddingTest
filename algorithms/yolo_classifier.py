@@ -73,8 +73,13 @@ def letterbox(image: Image.Image, size: int = DEFAULT_IMAGE_SIZE) -> Image.Image
     return canvas
 
 
-def _crop_shape(image_rgb: np.ndarray, shape: Mapping[str, object]) -> Image.Image:
-    height, width = image_rgb.shape[:2]
+def _crop_shape(
+    image: np.ndarray,
+    shape: Mapping[str, object],
+    *,
+    to_rgb: int | None = None,
+) -> Image.Image:
+    height, width = image.shape[:2]
     points = np.asarray(shape.get("points", []), dtype=np.float32)
     if points.ndim != 2 or points.shape[0] < 2 or points.shape[1] < 2:
         raise RuntimeError("ROI points are empty or invalid")
@@ -88,12 +93,16 @@ def _crop_shape(image_rgb: np.ndarray, shape: Mapping[str, object]) -> Image.Ima
         W=width,
         H=height,
     )
-    crop = np.ascontiguousarray(image_rgb[y : y + h, x : x + w].copy())
+    # A camera frame can be shared by many tools. Only convert the selected pixels.
+    crop = image[y : y + h, x : x + w]
+    if to_rgb is not None:
+        crop = cv2.cvtColor(crop, to_rgb)
     if str(shape.get("shape_type", "rectangle") or "rectangle") == "polygon" and points.shape[0] >= 3:
         relative = np.round(points[:, :2] - np.array([[x, y]], dtype=np.float32)).astype(np.int32)
         mask = np.zeros((h, w), dtype=np.uint8)
         cv2.fillPoly(mask, [relative], 255)
-        crop[mask == 0] = 0
+        # A fresh destination keeps both the input frame and overlapping ROIs intact.
+        crop = cv2.copyTo(crop, mask)
     return Image.fromarray(crop, mode="RGB")
 
 
@@ -129,12 +138,13 @@ def prepared_roi_from_bgr(
 ) -> Image.Image:
     image = np.asarray(image_bgr)
     if image.ndim == 2:
-        image_rgb = cv2.cvtColor(image, cv2.COLOR_GRAY2RGB)
+        to_rgb = cv2.COLOR_GRAY2RGB
     elif image.ndim == 3 and image.shape[2] >= 3:
-        image_rgb = cv2.cvtColor(np.ascontiguousarray(image[:, :, :3]), cv2.COLOR_BGR2RGB)
+        image = image[:, :, :3]
+        to_rgb = cv2.COLOR_BGR2RGB
     else:
         raise ValueError(f"unsupported runtime image shape: {image.shape!r}")
-    return letterbox(_crop_shape(image_rgb, shape), size=size)
+    return letterbox(_crop_shape(image, shape, to_rgb=to_rgb), size=size)
 
 
 def _input_tensor(image: Image.Image, size: int) -> np.ndarray:

@@ -2,29 +2,42 @@
 
 项目使用 PyInstaller 单目录模式。运行电脑不需要安装 Python 或执行 `pip install`，但必须复制完整发布文件夹，不能只复制 EXE。
 
-## 正式版
+## 完整版
 
-build_release.bat
+更新项目根目录的 `VERSION` 后，双击 `build_release.bat`。默认优先复用上次的编译结果，生成独立的发布文件夹，不创建 ZIP。
 
-
-最简单的方式是在项目目录运行：
+也可以在项目目录指定本次打包版本。命令行的版本参数只用于本次构建，不改写源码中的 `VERSION`。
 
 ```bat
 build_release.bat 3.1.0
 ```
 
-批处理入口会自动绕过本机 PowerShell 脚本执行策略。也可以直接使用：
+如需直接运行 PowerShell 脚本，可使用
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\build_py312.ps1 -Version 3.1.0
 ```
 
-输出：
+默认输出目录为
 
 ```text
 artifacts\packages\full\LC System V3.1.0\
-artifacts\packages\full\LC_System_V3.1.0.zip
 ```
+
+| 需要 | 命令 |
+| --- | --- |
+| 按项目版本快速打包 | `build_release.bat` |
+| 同时生成 ZIP | `build_release.bat -Archive` |
+| 强制重新分析依赖并完整编译 | `build_release.bat -FullRebuild` |
+| 指定版本、强制完整编译并压缩 | `build_release.bat 3.1.0 -FullRebuild -Archive` |
+
+### 复用规则
+
+- 保留 `artifacts\build\full\LC_System\` 内的构建缓存和上次发布文件夹。首次构建或缓存缺失、损坏时，脚本自动完整构建。日志中的 `Reusing dependency analysis` 表示本次复用了依赖分析，`Compiling` 后面是需重新编译的模块数。
+- 脚本按内容检查项目代码，复用未变的编译模块。Python 或 PyInstaller 版本变化、引入新的外部导入、删除模块、打包规则或依赖变化时会重新分析。修改动态加载逻辑、插件或以相同大小和时间戳替换依赖后，建议使用 `-FullRebuild`。
+- 按上次构建清单核对运行文件的大小和修改时间，优先从旧版并行复制。旧版文件缺失或已修改时从原始依赖补齐。新旧目录各自独立，生成后可单独复制到运行电脑。
+- 完整构建和增量构建都只带一个空白产品 `Default`。包内 `EmbeddingTest\.qr_session\products.json` 只登记并选中 `Default`。产品文件取自 `tools/templates/default_session`，不会复制本机或旧包的产品、样本、产品模型库、备份或已删除的产品。
+- 每次从当前项目收集软件配置、通用推理模型和版本说明，生成干净的账户库、EXE 版本信息、构建清单和发布记录。不会继承旧发布目录的运行日志、账户变更或额外文件。
 
 ## 轻量版
 
@@ -46,7 +59,11 @@ Lite 使用 HALCON 小图或普通外部图片进行离线训练、测试时，�
 安装 Python、项目依赖或相机驱动；必须解压并复制完整发布目录，不能只复制 EXE。
 如果需要连接实体相机、采集卡或 IO 硬件，仍然需要安装对应厂商的系统级驱动。
 
-如果省略 `-Version`，构建脚本读取项目根目录的 `VERSION`。如只需要发布文件夹、不需要 ZIP，可增加 `-SkipArchive`。
+轻量版默认同时生成 ZIP，使用 `build_lite_py312.ps1 -SkipArchive` 可跳过压缩。完整版也兼容原来的 `-SkipArchive` 参数。
+
+## 通用选项
+
+如果省略 `-Version`，构建脚本读取项目根目录的 `VERSION`。
 
 脚本会自动查找本机 Python 3.12。如果 Python 安装在自定义位置，可指定：
 
@@ -77,7 +94,7 @@ Full 打包使用的干净账户数据库也生成在 `artifacts\build\metadata\
 
 - 软件界面版本；
 - Windows EXE 文件版本和产品版本；
-- 发布文件夹与 ZIP 文件名；
+- 发布文件夹及可选的 ZIP 文件名；
 - 包内 `EmbeddingTest\VERSION`；
 - 包内 `EmbeddingTest\build_manifest.json`。
 

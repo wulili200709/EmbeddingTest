@@ -13,9 +13,12 @@ from unittest.mock import Mock, patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6 import QtWidgets
 
+from application.runtime.axis_panel import AxisPanel
 from application.runtime.controller import RuntimeController
+from devices.io_mapping import IoMapping
 from infrastructure.audit_store import RuntimeRecordStore
 from services.inspection_scheduler import InspectionScheduler
+from services.machine_io import inputs, mapping_path
 from services.permission_manager import PermissionManager
 from services.run_state import RunState, RunStateMachine
 from ui.runtime.runtime_mode_pyside6 import RuntimeModePage
@@ -105,6 +108,66 @@ os._exit(0)
         self.assertEqual(scheduler.permission_manager.storage_error, "disk full")
         self.assertTrue(scheduler.release_from_ng_box(time.time() + 2))
 
+    def test_axis_ng_waits_for_new_di1_edge_then_requires_new_pedal_press(self):
+        with patch("services.machine_io.load_profile", return_value="axis"), patch(
+            "infrastructure.audit_store.default_audit_db_path", return_value=self.db
+        ):
+            ctrl = RuntimeController(SimpleNamespace(product_dir=self.db.parent), Mock(), Mock())
+        self.addCleanup(ctrl.shutdown_persistence)
+        self.addCleanup(ctrl.shutdown_trigger_worker)
+        mapping = IoMapping.from_json_file(mapping_path(Path(__file__).resolve().parents[1], "axis"))
+        ctrl._io_controller = io = Mock(is_open=True, mapping=mapping)
+        ctrl._axis_panel = panel = AxisPanel(ctrl, io)
+        ctrl._update_status = Mock()
+        ctrl._write_release_log = Mock()
+        with patch("application.runtime.controller.HikCameraManager"):
+            self.assertTrue(ctrl._rebuild_runner())
+        self.addCleanup(ctrl._tower_light_controller.close)
+        ctrl._start_di_poller_if_available()
+        self.addCleanup(ctrl._stop_di_poller)
+        levels = []
+        ctrl.ngBoxSignalChanged.connect(levels.append)
+        self.assertEqual(ctrl.ng_box_input, "DI1")
+        self.assertIn("DI1", ctrl.ng_box_prompt())
+
+        def poll(t, word):
+            io.board.read_di_word.return_value = word
+            panel.poll(inputs(io), t)
+            self.app.processEvents()
+
+        ready = (1 << 3) | (1 << 5) | (1 << 6)
+        box = 1 << 1
+        pedal = 1
+        poll(0, ready | box)
+        poll(.1, ready | box)
+        panel.running = panel.active = True
+        scheduler = ctrl._scheduler
+        scheduler.on_inspecting_started()
+        scheduler.on_aggregating_started()
+        scheduler.on_completed(final_ok=False)
+        self.assertTrue(ctrl._permission_manager.is_locked)
+        poll(.2, ready | box | pedal)
+        poll(.3, ready | box | pedal)
+        self.assertFalse(panel._take_inspection_trigger())
+        poll(.4, ready | pedal)
+        poll(.5, ready | pedal)
+        poll(.6, ready | box | pedal)
+        poll(.61, ready | pedal)
+        self.assertTrue(ctrl._permission_manager.is_locked)
+        poll(.7, ready | box | pedal)
+        poll(.8, ready | box | pedal)
+        self.assertEqual(levels, [True, False, True])
+        self.assertEqual(self.store.load_ng_interlock(), "released")
+        self.assertIn("DI1", ctrl._write_release_log.call_args.kwargs["message"])
+        poll(.9, ready | box | pedal)
+        self.assertFalse(panel._take_inspection_trigger())
+        poll(1, ready)
+        poll(1.1, ready)
+        poll(1.2, ready | pedal)
+        poll(1.3, ready | pedal)
+        self.assertTrue(panel._take_inspection_trigger())
+        self.assertFalse(panel._take_inspection_trigger())
+
     def test_old_database_without_an_interlock_starts_ready(self):
         old_db = self.db.parent / "old.db"
         with closing(sqlite3.connect(old_db)) as conn, conn:
@@ -118,6 +181,10 @@ os._exit(0)
     def test_runtime_buttons_follow_interlock_and_operator_permission(self):
         page = RuntimeModePage()
         self.addCleanup(page.close)
+        page.set_ng_box_signal(True, "DI1")
+        self.assertIn("DI1 / NG 盒：有信号", page.lbl_ng_box_signal.text())
+        page.set_ng_box_signal(False)
+        self.assertIn("DI2 / NG 盒：无信号", page.lbl_ng_box_signal.text())
         page.set_configured_camera_roles(["cam1"])
         page.set_active_camera_roles(["cam1"])
         page.set_inspection_items([{"camera_id": "cam1", "item_id": "roi1"}])

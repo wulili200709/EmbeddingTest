@@ -1,5 +1,2658 @@
 ﻿LC System - 自动版本记录
 
+LC System V3.0.9  2026-12-15T17:29:35+08:00
+构建编号: 20261215T092757318839Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+  - 手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。
+  - 可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。
+  - 两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。
+  - 模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。
+  - 当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。
+  - 运行日志保留光栅及安全反馈变化、双轴启动各阶段的采样时间和 AL、SC，未确认使能时可在异常提示中查看轴号和当时的状态码。
+  - 单次使能后限时复查反馈，避免首次读回过早导致误报，运行栏显示等待轴号和中止原因，日志记录使能耗时，报警或安全信号中断时不续跑。
+  - 未连接时默认显示实体伺服的轴参数、示教点和避让点，保留离线模拟选项，不自动连接或改变产品运行方式。
+  - 同一物理相机在参数一致时保持采集，各点位单独触发新图，参数变化时重新配置，详细诊断日志增加取图分段耗时。
+  - 按轴显示重载、堵转、防撞等报警，区分使能前已有故障和发出指令后读到的故障，并在日志保留原始码和停机时的使能与位置反馈。
+  - 停机后可核对并清除堵转、重载组合等当前报警，手动页可单独选轴，逐轴复核并读回结果，清警后不会自动启动。
+  - 运行时先裁出各检测区域，再处理遮罩和颜色转换，减少整帧复制，保留原有模型、输入尺寸和逐项判定。
+  - 相机检测时只对裁出的 ROI 转换颜色，减少多次转换整帧的开销，沿用已有模型、缩放补边方式和各项判定阈值。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M _dev_only/tests/test_runtime_capture_policy.py
+   M algorithms/embedding.py
+   M algorithms/yolo_classifier.py
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/capture_channels.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M common/runtime_camera_logging.py
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M docs/beginner-guide/README.md
+   M infrastructure/audit_store.py
+   D outputs/wl-video-20261203/视频测量数据.xlsx
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_annotation_read_caches.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_embedding_batch_preprocess.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M tests/test_yolo_classifier.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/camera_debug_view.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_annotation_controller.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/sample_list_controller.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/roi_overlay_colors.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/m56-overload.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_motion_bar.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tests/test_shared_camera_stream.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/axis_alarm_dialog.py
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: c5a33148fdc767b6180058ddc76fd228fe44df46750845b9a303dcea5467e1d5
+
+LC System V3.0.9  2026-12-15T17:15:32+08:00
+构建编号: 20261215T091438040016Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+  - 手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。
+  - 可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。
+  - 两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。
+  - 模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。
+  - 当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。
+  - 运行日志保留光栅及安全反馈变化、双轴启动各阶段的采样时间和 AL、SC，未确认使能时可在异常提示中查看轴号和当时的状态码。
+  - 单次使能后限时复查反馈，避免首次读回过早导致误报，运行栏显示等待轴号和中止原因，日志记录使能耗时，报警或安全信号中断时不续跑。
+  - 未连接时默认显示实体伺服的轴参数、示教点和避让点，保留离线模拟选项，不自动连接或改变产品运行方式。
+  - 同一物理相机在参数一致时保持采集，各点位单独触发新图，参数变化时重新配置，详细诊断日志增加取图分段耗时。
+  - 按轴显示重载、堵转、防撞等报警，区分使能前已有故障和发出指令后读到的故障，并在日志保留原始码和停机时的使能与位置反馈。
+  - 停机后可核对并清除堵转、重载组合等当前报警，手动页可单独选轴，逐轴复核并读回结果，清警后不会自动启动。
+  - 运行时先裁出各检测区域，再处理遮罩和颜色转换，减少整帧复制，保留原有模型、输入尺寸和逐项判定。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M _dev_only/tests/test_runtime_capture_policy.py
+   M algorithms/embedding.py
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/capture_channels.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M common/runtime_camera_logging.py
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M docs/beginner-guide/README.md
+   M infrastructure/audit_store.py
+   D outputs/wl-video-20261203/视频测量数据.xlsx
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_annotation_read_caches.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_embedding_batch_preprocess.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/camera_debug_view.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_annotation_controller.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/sample_list_controller.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/roi_overlay_colors.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/m56-overload.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_motion_bar.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tests/test_shared_camera_stream.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/axis_alarm_dialog.py
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 7443993e4782cf9fcfc4e6cb6d2dae960735eaca94587d5b168d766653e524a3
+
+LC System V3.0.9  2026-12-15T16:13:58+08:00
+构建编号: 20261215T081308752349Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+  - 手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。
+  - 可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。
+  - 两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。
+  - 模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。
+  - 当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。
+  - 运行日志保留光栅及安全反馈变化、双轴启动各阶段的采样时间和 AL、SC，未确认使能时可在异常提示中查看轴号和当时的状态码。
+  - 单次使能后限时复查反馈，避免首次读回过早导致误报，运行栏显示等待轴号和中止原因，日志记录使能耗时，报警或安全信号中断时不续跑。
+  - 未连接时默认显示实体伺服的轴参数、示教点和避让点，保留离线模拟选项，不自动连接或改变产品运行方式。
+  - 同一物理相机在参数一致时保持采集，各点位单独触发新图，参数变化时重新配置，详细诊断日志增加取图分段耗时。
+  - 按轴显示重载、堵转、防撞等报警，区分使能前已有故障和发出指令后读到的故障，并在日志保留原始码和停机时的使能与位置反馈。
+  - 停机后可核对并清除堵转、重载组合等当前报警，手动页可单独选轴，逐轴复核并读回结果，清警后不会自动启动。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M _dev_only/tests/test_runtime_capture_policy.py
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/capture_channels.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M common/runtime_camera_logging.py
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M docs/beginner-guide/README.md
+   M infrastructure/audit_store.py
+   D outputs/wl-video-20261203/视频测量数据.xlsx
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_annotation_read_caches.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/camera_debug_view.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_annotation_controller.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/sample_list_controller.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/roi_overlay_colors.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/m56-overload.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_motion_bar.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tests/test_shared_camera_stream.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/axis_alarm_dialog.py
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 57a4e3811fd98d60107ee981f5a462c36a7e1071906741a3baf6d5a510614bea
+
+LC System V3.0.9  2026-12-15T15:59:46+08:00
+构建编号: 20261215T075854949761Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+  - 手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。
+  - 可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。
+  - 两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。
+  - 模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。
+  - 当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。
+  - 运行日志保留光栅及安全反馈变化、双轴启动各阶段的采样时间和 AL、SC，未确认使能时可在异常提示中查看轴号和当时的状态码。
+  - 单次使能后限时复查反馈，避免首次读回过早导致误报，运行栏显示等待轴号和中止原因，日志记录使能耗时，报警或安全信号中断时不续跑。
+  - 未连接时默认显示实体伺服的轴参数、示教点和避让点，保留离线模拟选项，不自动连接或改变产品运行方式。
+  - 同一物理相机在参数一致时保持采集，各点位单独触发新图，参数变化时重新配置，详细诊断日志增加取图分段耗时。
+  - 按轴显示重载、堵转、防撞等报警，区分使能前已有故障和发出指令后读到的故障，并在日志保留原始码和停机时的使能与位置反馈。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M _dev_only/tests/test_runtime_capture_policy.py
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/capture_channels.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M common/runtime_camera_logging.py
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M docs/beginner-guide/README.md
+   M infrastructure/audit_store.py
+   D outputs/wl-video-20261203/视频测量数据.xlsx
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_annotation_read_caches.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/camera_debug_view.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_annotation_controller.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/sample_list_controller.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/roi_overlay_colors.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/m56-overload.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_motion_bar.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tests/test_shared_camera_stream.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: b5639a2a93e912e406a1e715223c14943936b2e837353c63e0c7554fbe214731
+
+LC System V3.0.9  2026-12-15T15:53:55+08:00
+构建编号: 20261215T075236594913Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+  - 手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。
+  - 可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。
+  - 两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。
+  - 模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。
+  - 当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。
+  - 运行日志保留光栅及安全反馈变化、双轴启动各阶段的采样时间和 AL、SC，未确认使能时可在异常提示中查看轴号和当时的状态码。
+  - 单次使能后限时复查反馈，避免首次读回过早导致误报，运行栏显示等待轴号和中止原因，日志记录使能耗时，报警或安全信号中断时不续跑。
+  - 未连接时默认显示实体伺服的轴参数、示教点和避让点，保留离线模拟选项，不自动连接或改变产品运行方式。
+  - 同一物理相机在参数一致时保持采集，各点位单独触发新图，参数变化时重新配置，详细诊断日志增加取图分段耗时。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M _dev_only/tests/test_runtime_capture_policy.py
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/capture_channels.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M common/runtime_camera_logging.py
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M docs/beginner-guide/README.md
+   M infrastructure/audit_store.py
+   D outputs/wl-video-20261203/视频测量数据.xlsx
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_annotation_read_caches.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/camera_debug_view.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_annotation_controller.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/sample_list_controller.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/roi_overlay_colors.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_motion_bar.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tests/test_shared_camera_stream.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: c4755e0234a2de4c0df0c3dfb6b617691f11411e207cee0b79dbd921c4b22fc5
+
+LC System V3.0.9  2026-12-15T15:28:04+08:00
+构建编号: 20261215T072728294942Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+  - 手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。
+  - 可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。
+  - 两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。
+  - 模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。
+  - 当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。
+  - 运行日志保留光栅及安全反馈变化、双轴启动各阶段的采样时间和 AL、SC，未确认使能时可在异常提示中查看轴号和当时的状态码。
+  - 单次使能后限时复查反馈，避免首次读回过早导致误报，运行栏显示等待轴号和中止原因，日志记录使能耗时，报警或安全信号中断时不续跑。
+  - 未连接时默认显示实体伺服的轴参数、示教点和避让点，保留离线模拟选项，不自动连接或改变产品运行方式。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M _dev_only/tests/test_runtime_capture_policy.py
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M common/runtime_camera_logging.py
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M docs/beginner-guide/README.md
+   M infrastructure/audit_store.py
+   D outputs/wl-video-20261203/视频测量数据.xlsx
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_annotation_read_caches.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/camera_debug_view.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_annotation_controller.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/sample_list_controller.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/roi_overlay_colors.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_motion_bar.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 0da6301e909714d9ccd17173de36d45538387cd50211e675ac891329bdbf3cfc
+
+LC System V3.0.9  2026-12-15T15:01:51+08:00
+构建编号: 20261215T070119282641Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+  - 手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。
+  - 可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。
+  - 两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。
+  - 模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。
+  - 当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。
+  - 运行日志保留光栅及安全反馈变化、双轴启动各阶段的采样时间和 AL、SC，未确认使能时可在异常提示中查看轴号和当时的状态码。
+  - 单次使能后限时复查反馈，避免首次读回过早导致误报，运行栏显示等待轴号和中止原因，日志记录使能耗时，报警或安全信号中断时不续跑。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M _dev_only/tests/test_runtime_capture_policy.py
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M common/runtime_camera_logging.py
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M docs/beginner-guide/README.md
+   M infrastructure/audit_store.py
+   D outputs/wl-video-20261203/视频测量数据.xlsx
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_annotation_read_caches.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/camera_debug_view.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_annotation_controller.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/sample_list_controller.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/roi_overlay_colors.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_motion_bar.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 2925460142eff4a6df4b21af60b44c3c33f431018fefcb4287c31e16a0fc9837
+
+LC System V3.0.9  2026-12-15T14:39:12+08:00
+构建编号: 20261215T063830299398Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+  - 手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。
+  - 可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。
+  - 两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。
+  - 模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。
+  - 当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。
+  - 运行日志保留光栅及安全反馈变化、双轴启动各阶段的采样时间和 AL、SC，未确认使能时可在异常提示中查看轴号和当时的状态码。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M _dev_only/tests/test_runtime_capture_policy.py
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M common/runtime_camera_logging.py
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M docs/beginner-guide/README.md
+   M infrastructure/audit_store.py
+   D outputs/wl-video-20261203/视频测量数据.xlsx
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_annotation_read_caches.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/camera_debug_view.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_annotation_controller.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/sample_list_controller.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/roi_overlay_colors.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: a6fc4fb42366dc5a29bd6b322aa15fcc70b4e7983d3aec51f14d717335d48328
+
+LC System V3.0.9  2026-12-15T13:28:30+08:00
+构建编号: 20261215T052758116570Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+  - 手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。
+  - 可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。
+  - 两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。
+  - 模板使用不以 roi 开头的自定义标签时，自动生成的检测框可正常显示、标注并计入标注进度。
+  - 当 STO 伴随堵转或防撞保护时，显示报警轴和具体原因，人工确认并通过安全复查后仅清除本轴报警，不自动使能、松闸或继续运动。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M _dev_only/tests/test_runtime_capture_policy.py
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M docs/beginner-guide/README.md
+   M infrastructure/audit_store.py
+   D outputs/wl-video-20261203/视频测量数据.xlsx
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_annotation_read_caches.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/camera_debug_view.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_annotation_controller.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/sample_list_controller.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/roi_overlay_colors.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/m56-review.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 7eba7f6051aee0255ebdc636b97e5539dc5d4be279b4cd65877c1c0d20f09b28
+
+LC System V3.0.9  2026-12-15T12:51:56+08:00
+构建编号: 20261215T045100769214Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+  - 手动调试保存原图后会将图片加入取图通道的训练样本列表，进入该通道配置时自动选中最新加入的图片。
+  - 可按产品示教避让点并勾选「检测后返回」，全部通道正常检测完毕后，双轴先返回避让点再提交 OK 或 NG 结果。
+  - 两个页面共用取图和后台无损存图流程，普通相机调试页保留「拍照到 TEST」，也可直接拍照到训练样本。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M _dev_only/tests/test_runtime_capture_policy.py
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M docs/beginner-guide/README.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/camera_debug_view.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_annotation_controller.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/sample_list_controller.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/roi_overlay_colors.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/cam3_1937974_verified.png
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 782f5f8f7cfb8f97b9875783bac103dc9cf3c3703518c2de7459e1c057a570f3
+
+LC System V3.0.9  2026-12-15T11:10:39+08:00
+构建编号: 20261215T030931516496Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+  - 在相机预览区核对序列号即可连接选中通道的物理相机，成功后可直接取图和实时预览，重连时保留双轴、其他相机和 I/O 连接。
+  - 单次取图后先显示画面，后台快速保存原分辨率无损 PNG，保存期间可继续取图或切换通道，写入成功后日志显示文件路径。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_runtime.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 70fab89e56fd83c24521291c8379c854895c9d869d84d44f195fd6daa536f658
+
+LC System V3.0.9  2026-12-14T21:30:19+08:00
+构建编号: 20261214T132922901001Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+  - 启用单件模式后，运行界面在安全反馈和光栅均就绪时接受一次新的绿钮或脚踏信号，检查双轴、处理单独的 STO 报警并检测一件，信号恢复或持续按住不会启动。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: fc8d9a0a532acd9a5208071ba42f30e352c89f58b9f63f86e0fb9dbcefe793b2
+
+LC System V3.0.9  2026-12-14T17:07:03+08:00
+构建编号: 20261214T090612657513Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+  - 单次取图按原分辨率保存为 PNG，存放在当前产品的 debug_capture 文件夹并在日志中显示路径，实时预览不保存图片。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 5e66f1259215b3a9ea5812b0862b9efab402c4be0a4e51d54905441849e2286a
+
+LC System V3.0.9  2026-12-14T16:51:53+08:00
+构建编号: 20261214T085104293034Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+  - 双轴手动调试时，若所选轴没有报警，日志显示对应轴号和“当前无报警，无需清除。”，不再提示清除失败。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M devices/m56_servo.py
+   M docs/PACKAGING.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_manual_motion.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 53896bb8f92a7984a0ab1b64ed2f143e27bc730f4fe1937d606e05762454459c
+
+LC System V3.0.9  2026-12-14T16:42:54+08:00
+构建编号: 20261214T084210226644Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+  - DO7 和 DO9 选中时与其他 DO 按钮一样显示绿色，按钮盒的实际灯色和控制逻辑保持不变。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M docs/PACKAGING.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 022583eccd0d1777ee6c991050148881964c2baa57959d79b174f33f62936ba2
+
+LC System V3.0.9  2026-12-14T16:25:26+08:00
+构建编号: 20261214T082443516605Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+  - 停机且安全输入就绪时可点击按钮盒绿灯、蓝灯和红灯试灯，红绿灯保持互斥，退出调试或开始运行时恢复自动灯控。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M docs/PACKAGING.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_io_panel_lamps.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: b56e5bec69f1f35ba388e5d89cc090ed84def3dc5d4b4d5a9d05564ae9f0e7ac
+
+LC System V3.0.9  2026-12-14T16:06:51+08:00
+构建编号: 20261214T080604733495Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+  - 开机读取 DI5 持续反馈，只有 DI5 未就绪时点亮 DO7 蓝灯，任一路失效后均需恢复并单独按启动。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M docs/PACKAGING.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 221900b3114e4d29ec1511395f286be047b6fbfc344240cf4b10ccd8b9b55d94
+
+LC System V3.0.9  2026-12-14T15:37:09+08:00
+构建编号: 20261214T073627530663Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+  - 运行和绿灯闪烁期间保持红灯熄灭，启用跟随模式时仅在停止后让红灯跟随 DI3。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M docs/PACKAGING.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 39d202803a082cf4effdb59060223c59026ab675f021bb1aa1f7c72ffb84c14b
+
+LC System V3.0.9  2026-12-14T14:05:42+08:00
+构建编号: 20261214T060503744387Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+  - 可按设备配置让 DI3 亮时 DO9 红灯亮、DI3 灭时红灯灭，调试页显示跟随的输入编号，未配置的设备沿用原有指示方式。
+  - 加载映射表或编辑通道名称时会提示重复字段，避免同一用途的多个通道配置相互覆盖。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M docs/PACKAGING.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: d6f0e721ff0425099d39639d8e715eb98a477d1ab098051e49fe949e9bd763b4
+
+LC System V3.0.9  2026-12-14T12:23:06+08:00
+构建编号: 20261214T042228470749Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+  - 升级打包时复用已编译的模块和运行库，单独生成新版文件夹，默认跳过 ZIP 压缩。
+  - 自动运行已停止且本轮检测结束后可直接进入手动调试，调试期间暂停检测触发并保留安全输入监控，退出后恢复接收新触发。
+  - 在示教页选中通道即可单次取图、实时预览和开关光源，切换通道或离开页面时自动关闭本页开启的光源并恢复相机参数。
+  - 完整版首次启动只显示空白的 Default 产品，打包时不再包含本机产品、样本、产品模型库或已删除的产品。
+  - 在数字输入 / 输出调试页可编辑各通道的中英文显示名称，保存到本机对应的 I/O 映射文件并立即刷新，保留原有接线、指示灯逻辑和输出权限。
+构建时未提交的文件改动:
+  M .gitignore
+   M LC_System.spec
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M build_py312.ps1
+   M build_release.bat
+   M devices/io_mapping.py
+   M docs/PACKAGING.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/camera.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_build_artifact_paths.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? .cache/io_mapping_axis_editor.png
+  ?? .cache/io_mapping_editor.png
+  ?? .cache/motion_ui_1024.png
+  ?? .cache/motion_ui_1320.png
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? application/runtime/manual_preview.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/builds/3.0.9/
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_incremental_release.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_manual_motion_preview.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? tools/incremental_release.py
+  ?? tools/templates/default_session/
+  ?? ui/debug/tool_page/io_labels.py
+  ?? ui/manual_motion_preview.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 449aba0608617dde2d1f5189f8edf2255204182abae6984a00aeec7e4498db8b
+
+LC System V3.0.9  2026-12-14T11:01:31+08:00
+构建编号: 20261214T025303591954Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 本机可独立选择脚踏或双轴面板，双轴模式支持通信监控、复位检查、工件到位检测和本轮完成后停止。
+  - I/O 调试面板显示每个端子的原始电平及双轴设备接线名称，未映射输出可监视且保持只读。
+  - 打开模板页时，“启用定位组”默认关闭，需要按定位组测试时可手动勾选。
+  - 外部 Python 程序可通过 shape_gradient 训练模板并在图像中获取目标中心、角度、尺度、得分和四角坐标。
+  - 定位与检测区域新增独立梯度匹配工具，沿用轮廓定位的模板创建、参考 ROI、定位组和匹配测试流程，按相机保存模型并用于运行检测。
+  - 按模板尺寸和最小匹配尺度补充粗搜索层，匹配测试与运行检测共用加速模型。已有梯度模板在加载时自动适配，保留已保存的特征点。
+  - 选择实体伺服后可直接点击“连接两轴”，后续手动调试操作也无需勾选现场条件确认框。
+  - 双轴启动就绪且光栅无遮挡时，踩下 DI0 脚踏即可触发一轮检测，无需工件在位，持续踩住只触发一次。
+  - 普通设备和双轴设备均使用脚踏触发，调试页只需设置产品运行方式，软件启动时读取本机接线配置。
+  - 双轴设备按 DI3 常亮、熄灭停止读取红钮，DO7 蓝灯提示复位，启用 NG 锁定后等待 DI1 确认入盒再接受下一次脚踏。
+  - 正常开机时 DI5 保持熄灭即可启动和脚踏检测，急停解除后按复位再单独启动，DO7 蓝灯随复位按钮亮灭。
+构建时未提交的文件改动:
+  M .gitignore
+   M VERSION
+   M application/auto_roi_service.py
+   M application/product_session.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M devices/io_mapping.py
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/manual_motion.py
+   M shape/core/locator.py
+   M shape/core/recipe.py
+   M shape/core/roi_follow.py
+   M shape/like_matcher.py
+   M tests/test_automatic_motion.py
+   M tests/test_localization_groups_i18n.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_localization_groups_ui.py
+   M tests/test_software_version_updates.py
+   M tests/test_station_ng_interlock.py
+   M ui/debug/tool_page/auto_roi.py
+   M ui/debug/tool_page/auto_roi_flow.py
+   M ui/debug/tool_page/auto_roi_reference_flow.py
+   M ui/debug/tool_page/bindings.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/page.py
+   M ui/debug/tool_page/roi_ops.py
+   M ui/debug/tool_page/sample_auto_roi_dialog.py
+   M ui/debug/tool_page/test_runner.py
+   M ui/debug_main_window.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shape_template/template_build_worker.py
+   M ui/shape_template/template_page_pyside6.py
+   M ui/shape_template/template_page_utils.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+   M ui/window_common.py
+  ?? _dev_only/vendor/shape_gradient/
+  ?? application/runtime/axis_panel.py
+  ?? common/localization_methods.py
+  ?? config/defaults/io_mapping_axis.json
+  ?? docs/dual_axis_io.md
+  ?? releases/builds/3.0.8/20261208T065849996312Z_full.json
+  ?? releases/notes/3.0.9.json
+  ?? services/machine_io.py
+  ?? shape/gradient_detector.py
+  ?? shape_gradient.cp312-win_amd64.pyd
+  ?? tests/test_axis_panel.py
+  ?? tests/test_io_debug_channels.py
+  ?? tests/test_shape_gradient_tool.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: ff6debf371a0802e7b6195ef0d8627cec9d075cb3ec6ee7f221e497e10fdf5fe
+
+LC System V3.0.8  2026-12-08T15:09:28+08:00
+构建编号: 20261208T065849996312Z_full
+代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133
+  - 可为不同 ROI 绑定定位组，分别配置模板搜索区域。
+  - 镜头矫正设置移入「工具」菜单。
+  - 统一设置窗口样式，精简标定和预览界面的操作提示。
+  - 切换语言后，「复制方案」按钮和镜头标定控件同步更新。
+  - 更新菜单、调试与运行入口、脚踏和相机触发按钮的图标。
+  - 运行页只显示当前产品启用的通道，并按原通道编号触发。
+  - 重启、重连或切换产品后仍保留 NG 锁，收到 NG 盒新的 DI2 上升沿才放行。
+  - 软件按更新要点逐条收录版本履历，同一项只记录一次。
+  - 版本说明修订后，已收录条目的摘要和详情会同步更新。
+  - 早期版本的改动按功能逐条展示，原有履历沿用原记录时间。
+  - 11 月 22 日 17:22 后的更新归入 V3.0.8。
+  - 新增工具菜单中的双轴手动调试，支持绝对位置小步与定点移动、使能和抱闸、cam1～cam4 点位示教、独立模拟模式及检测互锁。
+  - 双轴手动调试的选中通道以整行蓝底白字和亮色边框显示，失去焦点或刷新点位后保留选中提示。
+  - 取消选中通道单元格内的焦点细框，保留整行高亮与键盘选择功能。
+  - 产品可选择无轴原流程、模拟轴或实体双轴定位，按示教绝对位置逐通道到位采集并汇总与结果，异常中止；手动页关闭自动停止抱闸，自动流程重新使能后松闸。
+  - 运行页收到 DI_0 脚踏上升沿后，正常发起一次检测。
+  - 脚踏和 NG 盒按现场映射分别监听，缺少 NG 盒映射时仍可接收脚踏触发。
+  - 调试和运行页可查看通道示教点、双轴反馈与采集进度。
+  - 调试和运行页仅显示一行轴信息，示教与手动定位统一在工具菜单的双轴手动调试中操作。
+构建时未提交的文件改动:
+  M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/motion.py
+   M releases/notes/3.0.8.json
+   M services/automatic_motion.py
+   M services/manual_motion.py
+   M tests/test_automatic_motion.py
+   M ui/debug/tool_page/page.py
+   M ui/i18n.py
+   M ui/manual_motion_dialog.py
+   M ui/shell/chrome.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/tool_icons.py
+  ?? ui/shell/motion_bar.py
+EXE SHA-256: 5b7c5a12f8dc572e22ecb5e6337889c9e154aabe4c2e4341c440bc1a9b813185
+
 LC System V3.0.8  2026-12-05T10:00:13+08:00
 构建编号: 20261205T014100884973Z_full
 代码提交: 8ddadef6d4f1befff636f8abc95834bf87473950

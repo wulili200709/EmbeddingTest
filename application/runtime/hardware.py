@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Optional
 
 from common.app_paths import packaged_embedding_test_root, packaged_repo_root
+from services.machine_io import mapping_path as io_path, validate_wiring
 from common.camera_roles import ROLE_TO_CAMERA_INDEX, camera_index_for_role
 from .capture_policy import DEFAULT_LIGHT_STABLE_MS
 from .capture_channels import physical_connected_roles
@@ -38,27 +39,32 @@ def _emit_io_status(runtime, ready: bool, detail: str, controller=None) -> None:
     runtime.ioStatusChanged.emit(runtime._io_ready, runtime._io_status_detail, controller)
 
 
-def _rebuild_runner(runtime) -> bool:
+def _rebuild_runner(runtime, *, frame_grab_service=None) -> bool:
     from . import controller as runtime_controller_module
 
     if runtime._import_error is not None:
         runtime._update_status(f"运行服务不可用: {runtime._import_error}")
         return False
 
-    runtime._stop_di_poller()
+    # A camera opened during teaching joins the existing I/O session. Never
+    # replace its safety inputs or probe for another board under live axes.
+    if frame_grab_service is None:
+        runtime._stop_di_poller()
+        if runtime._io_controller is None or not getattr(runtime._io_controller, "is_open", False):
+            if getattr(runtime, "_axis_panel", None) is not None:
+                runtime._close_io_controller()
+            runtime._io_controller = runtime._try_create_io_controller()
+        else:
+            runtime._emit_io_status(
+                True,
+                runtime._io_status_detail or "real IO ready",
+                runtime._io_controller,
+            )
     runtime._last_record_path = None
     runtime._last_capture_paths = {}
     runtime._light_controller = runtime_controller_module._UiOnlyLightController()
     runtime._tower_light_controller = runtime_controller_module._UiOnlyTowerLightController()
-    if runtime._io_controller is None or not getattr(runtime._io_controller, "is_open", False):
-        runtime._io_controller = runtime._try_create_io_controller()
-    else:
-        runtime._emit_io_status(
-            True,
-            runtime._io_status_detail or "real IO ready",
-            runtime._io_controller,
-        )
-    if runtime._io_controller is not None:
+    if getattr(runtime._io_controller, "is_open", False):
         runtime._light_controller = runtime_controller_module.LightController(
             runtime._io_controller,
             supported_cameras=ROLE_TO_CAMERA_INDEX.values(),
@@ -69,10 +75,16 @@ def _rebuild_runner(runtime) -> bool:
             ok_flash_ms=int(tower_settings.get("ok_flash_ms", 200) or 200),
             ng_flash_ms=int(tower_settings.get("ng_flash_ms", 200) or 200),
             ng_buzzer_ms=int(tower_settings.get("ng_buzzer_ms", 500) or 0),
-            idle_blue_delay_s=float(int(tower_settings.get("idle_blue_delay_ms", 30000) or 30000)) / 1000.0,
+            idle_blue_delay_s=0 if getattr(runtime, "io_profile", "") == "axis" else float(int(tower_settings.get("idle_blue_delay_ms", 30000) or 30000)) / 1000.0,
         )
-    runtime._camera_manager = runtime_controller_module.HikCameraManager()
-    runtime._frame_grab_service = runtime_controller_module.FrameGrabService(runtime._camera_manager)
+    if frame_grab_service is None:
+        frame_grab_service = runtime_controller_module.FrameGrabService(runtime_controller_module.HikCameraManager())
+    if getattr(runtime, "io_profile", "legacy") == "axis" and runtime._io_controller is not None:
+        # Older cabinets had no NG-box input and did not lock after NG.
+        has_ng_box = "ng_box" in runtime._io_controller.mapping.di_names()
+        runtime._lock_on_ng = runtime._ng_lock_requested and has_ng_box
+        if runtime._ng_lock_requested and not has_ng_box:
+            runtime.logAppended.emit("[双轴] 当前接线未配置 NG 盒输入，沿用旧版双轴流程，NG 后不锁定")
     runtime._scheduler = runtime_controller_module.InspectionScheduler(
         state_machine=runtime_controller_module.RunStateMachine(),
         permission_manager=runtime._permission_manager,
@@ -91,7 +103,7 @@ def _rebuild_runner(runtime) -> bool:
     runtime._runner = runtime_controller_module.InspectionRuntime(
         scheduler=runtime._scheduler,
         permission_manager=runtime._permission_manager,
-        frame_grab_service=runtime._frame_grab_service,
+        frame_grab_service=frame_grab_service,
         light_controller=runtime._light_controller,
         tower_light_controller=runtime._tower_light_controller,
         inspect_callback=runtime._inspect_frame,
@@ -100,6 +112,8 @@ def _rebuild_runner(runtime) -> bool:
         light_stable_ms=DEFAULT_LIGHT_STABLE_MS,
     )
     runtime._tower_light_controller.enter_waiting()
+    runtime._camera_manager = frame_grab_service.manager
+    runtime._frame_grab_service = frame_grab_service
     return True
 
 
@@ -116,7 +130,15 @@ def _try_create_io_controller(runtime):
         runtime._emit_io_status(False, "real IO controller unavailable")
         return None
 
-    mapping_path = packaged_embedding_test_root(__file__) / "config" / "defaults" / "io_mapping.json"
+    profile = getattr(runtime, "io_profile", "legacy")
+    try:
+        mapping_path = io_path(packaged_embedding_test_root(__file__), profile)
+        if profile == "axis":
+            validate_wiring(mapping_path)
+    except Exception as exc:
+        runtime.logAppended.emit(f"[IO] {exc}")
+        runtime._emit_io_status(False, str(exc))
+        return None
     if not mapping_path.exists():
         runtime.logAppended.emit(f"[IO] missing IO mapping config: {mapping_path}")
         runtime._emit_io_status(False, f"missing IO mapping config: {mapping_path}")
@@ -143,6 +165,15 @@ def _try_create_io_controller(runtime):
             dll_path=dll_path,
         )
         controller.open()
+        if profile == "axis":
+            from .axis_panel import AxisPanel
+            try:
+                controller.clear_outputs()
+                runtime._axis_panel = AxisPanel(runtime, controller)
+                runtime._axis_panel.start()
+            except Exception:
+                controller.close()
+                raise
     except Exception as exc:
         runtime.logAppended.emit(f"[IO] failed to initialize real IO: {exc}")
         runtime._emit_io_status(False, f"failed to initialize real IO: {exc}")
@@ -154,6 +185,9 @@ def _try_create_io_controller(runtime):
 
 
 def _initialize_startup_io(runtime, force: bool = False) -> bool:
+    if force and getattr(runtime, "_axis_panel", None) is not None and (runtime._busy or runtime._di_poller is not None):
+        runtime.logAppended.emit("[IO] 请先停止运行并断开相机再重新初始化")
+        return False
     if runtime._import_error is not None:
         runtime._emit_io_status(False, f"runtime import error: {runtime._import_error}")
         return False
@@ -167,6 +201,9 @@ def _initialize_startup_io(runtime, force: bool = False) -> bool:
 
 
 def _close_io_controller(runtime) -> None:
+    if getattr(runtime, "_axis_panel", None) is not None:
+        runtime._axis_panel.close()
+        runtime._axis_panel = None
     if hasattr(runtime._tower_light_controller, "close"):
         try:
             runtime._tower_light_controller.close()
@@ -194,6 +231,19 @@ def _start_di_poller_if_available(runtime) -> None:
     from . import controller as runtime_controller_module
 
     runtime._stop_di_poller()
+    if getattr(runtime, "io_profile", "legacy") != "legacy":
+        panel = runtime._axis_panel
+        if panel is not None:
+            runtime._di_poller = panel
+            with panel.lock:
+                panel.armed = True
+            if "ng_box" not in panel.io.mapping.di_names():
+                runtime.ngBoxSignalChanged.emit(False)
+            if panel.single_cycle:
+                panel.log("单件模式：完成现场安全复位后，在运行界面按绿钮或踩脚踏启动一件")
+            else:
+                panel.log("相机已连接，请确认光栅无遮挡后按面板启动")
+        return
     if runtime._io_controller is None or runtime_controller_module.DiMonitor is None:
         return
     try:
@@ -238,6 +288,9 @@ def _stop_di_poller(runtime) -> None:
 
 
 def _on_foot_switch_rising(runtime, event) -> None:
+    # Drop at the source so a queued Qt event cannot start a cycle after the dialog closes.
+    if getattr(runtime, "_manual_motion_active", False):
+        return
     runtime.logAppended.emit(f"[foot-switch] rising edge detected: {event.name}")
     runtime._footSwitchPressed.emit()
 

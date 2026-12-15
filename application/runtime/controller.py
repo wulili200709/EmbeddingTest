@@ -14,9 +14,11 @@ from common.camera_roles import CAMERA_ROLES, camera_index_for_role
 from . import bindings
 from .motion import request_motion_stop, try_motion_trigger
 from .capture_channels import (
+    enabled_single_multi_light_channels,
     is_single_multi_light_mode,
     physical_connected_bindings,
     physical_connected_roles,
+    shared_camera_channels,
 )
 from .capture_policy import (
     DEFAULT_LIGHT_STABLE_MS,
@@ -159,6 +161,32 @@ class _UiOnlyTowerLightController:
 # RuntimeController
 # ---------------------------------------------------------------------------
 
+def _open_runtime_cameras(runtime, bindings):
+    shared = shared_camera_channels(enabled_single_multi_light_channels(runtime))
+    settings_by_role = {}
+    for role, serial in bindings.items():
+        saved = runtime._camera_settings_store.load_for_role(role, serial=serial)
+        settings = hik_settings_kwargs_from_mapping(
+            saved, default_trigger_mode="software", force_trigger_mode="software",
+        )
+        if role in shared:
+            first = shared[role]
+            settings.update(exposure_time_us=first["exposure_time_us"], gain=first["gain"])
+        settings_by_role[role] = HikCameraSettings(**settings)
+        camera_index = camera_index_for_role(role)
+        if camera_index > 0 and hasattr(runtime._light_controller, "set_camera_light_mode"):
+            runtime._light_controller.set_camera_light_mode(
+                camera_index, light_source_mode_from_mapping(saved),
+            )
+    service = runtime._frame_grab_service
+    service.open_bound_cameras(bindings, settings_by_role=settings_by_role)
+    # Arm once without triggering or switching on the light. Capture still
+    # belongs to the individual inspection point after its positioning checks.
+    for role in shared:
+        if role in bindings:
+            service.get_device(role).start_grabbing()
+
+
 class RuntimeController(QtCore.QObject):
     """
     运行链路业务控制器。
@@ -206,6 +234,9 @@ class RuntimeController(QtCore.QObject):
     errorOccurred   = QtCore.Signal(str)           # → QMessageBox.critical
     infoOccurred    = QtCore.Signal(str)           # → QMessageBox.information
     ngBoxSignalChanged = QtCore.Signal(bool)
+    motionProgress = QtCore.Signal(object)
+    axisInputsChanged = QtCore.Signal()
+    _panelStart = QtCore.Signal(object)
     _footSwitchPressed = QtCore.Signal()
     _ngBoxEvent = QtCore.Signal(object)
     _triggerTaskFinished = QtCore.Signal(object, str)
@@ -226,7 +257,15 @@ class RuntimeController(QtCore.QObject):
         self._runtime_context = runtime_context
         self._import_error = import_error
         self._release_password = release_password
-        self._lock_on_ng = bool(lock_on_ng)
+        from services.machine_io import load_profile
+        self.io_profile = load_profile()
+        self._axis_panel = None
+        self._axis_runtime_workspace = False
+        self._panel_cycle = None
+        self._manual_motion_active = False
+        self._panelStart.connect(self._accept_panel_start, QtCore.Qt.QueuedConnection)
+        self._ng_lock_requested = bool(lock_on_ng)
+        self._lock_on_ng = self._ng_lock_requested
         self._footSwitchPressed.connect(self.trigger, QtCore.Qt.QueuedConnection)
         self._ngBoxEvent.connect(self._on_ng_box_event, QtCore.Qt.QueuedConnection)
 
@@ -491,7 +530,7 @@ class RuntimeController(QtCore.QObject):
                 ok_flash_ms=normalized["ok_flash_ms"],
                 ng_flash_ms=normalized["ng_flash_ms"],
                 ng_buzzer_ms=normalized["ng_buzzer_ms"],
-                idle_blue_delay_s=float(normalized["idle_blue_delay_ms"]) / 1000.0,
+                idle_blue_delay_s=0 if self.io_profile == "axis" else float(normalized["idle_blue_delay_ms"]) / 1000.0,
             )
 
         if self._runner is not None:
@@ -586,24 +625,8 @@ class RuntimeController(QtCore.QObject):
         if not self._rebuild_runner():
             return
 
-        settings_by_role = {}
-        for role, serial in bindings.items():
-            saved_settings = self._camera_settings_store.load_for_role(role, serial=serial)
-            settings_by_role[role] = HikCameraSettings(
-                **hik_settings_kwargs_from_mapping(
-                    saved_settings,
-                    default_trigger_mode="software",
-                    force_trigger_mode="software",
-                )
-            )
-            camera_index = camera_index_for_role(role)
-            if camera_index > 0 and hasattr(self._light_controller, "set_camera_light_mode"):
-                self._light_controller.set_camera_light_mode(
-                    camera_index,
-                    light_source_mode_from_mapping(saved_settings),
-                )
         try:
-            self._frame_grab_service.open_bound_cameras(bindings, settings_by_role=settings_by_role)
+            _open_runtime_cameras(self, bindings)
         except Exception as exc:
             self.disconnect(silent=True, close_io=False)
             self.errorOccurred.emit(f"连接相机失败：{exc}")
@@ -643,24 +666,8 @@ class RuntimeController(QtCore.QObject):
         if not self._rebuild_runner():
             return False
 
-        settings_by_role = {}
-        for role, serial in bindings.items():
-            saved_settings = self._camera_settings_store.load_for_role(role, serial=serial)
-            settings_by_role[role] = HikCameraSettings(
-                **hik_settings_kwargs_from_mapping(
-                    saved_settings,
-                    default_trigger_mode="software",
-                    force_trigger_mode="software",
-                )
-            )
-            camera_index = camera_index_for_role(role)
-            if camera_index > 0 and hasattr(self._light_controller, "set_camera_light_mode"):
-                self._light_controller.set_camera_light_mode(
-                    camera_index,
-                    light_source_mode_from_mapping(saved_settings),
-                )
         try:
-            self._frame_grab_service.open_bound_cameras(bindings, settings_by_role=settings_by_role)
+            _open_runtime_cameras(self, bindings)
         except Exception as exc:
             self.disconnect(silent=True, close_io=False)
             self.logAppended.emit(f"[camera] startup auto-connect failed: {exc}")
@@ -678,6 +685,8 @@ class RuntimeController(QtCore.QObject):
 
     def disconnect(self, *, silent: bool = False, close_io: bool = True) -> None:
         """断开所有相机并释放运行链路资源。"""
+        if getattr(self, "_axis_panel", None):
+            self._axis_panel.stop()
         request_motion_stop(self)
         self.wait_for_trigger_task()
         self._stop_di_poller()
@@ -774,7 +783,20 @@ class RuntimeController(QtCore.QObject):
         self._update_status(reason)
         return True
 
+    def set_axis_runtime_workspace(self, active):
+        self._axis_runtime_workspace = bool(active)
+        if not active and self._axis_panel is not None:
+            self._axis_panel.cancel_single_request()
+
+    @QtCore.Slot(object)
+    def _accept_panel_start(self, token):
+        if self._axis_panel is not None:
+            self._axis_panel.accept(token)
+
     def trigger_camera(self, cam_index: int) -> None:
+        if self.io_profile != "legacy":
+            self.statusMessageChanged.emit("请使用设备面板启动双轴检测")
+            return
         self._submit_trigger_task(
             self._run_trigger_camera,
             int(cam_index),
@@ -859,12 +881,15 @@ class RuntimeController(QtCore.QObject):
 
     @QtCore.Slot()
     def trigger(self) -> None:
+        if self.io_profile != "legacy":
+            self.statusMessageChanged.emit("请使用设备面板启动双轴检测")
+            return
         self._submit_trigger_task(
             self._run_trigger,
             description="foot trigger",
         )
 
-    def _run_trigger(self) -> None:
+    def _run_trigger(self):
         """执行脚踏触发检测流程。"""
         if self._reject_pending_ng():
             return
@@ -893,7 +918,8 @@ class RuntimeController(QtCore.QObject):
         trigger_id = str(getattr(self._last_runtime_result, "task_id", "") or "")
         for role in required_roles:
             self.previewCycleStarted.emit(role, trigger_id)
-        self._update_status("开始执行脚踏触发链路")
+        axis_mode = getattr(self, "io_profile", "legacy") == "axis"
+        self._update_status("开始执行双轴检测" if axis_mode else "开始执行脚踏触发链路")
 
         try:
             motion_handled, outcome = try_motion_trigger(self, required_roles)
@@ -931,16 +957,34 @@ class RuntimeController(QtCore.QObject):
             release_status_before,
             active_roles=required_roles,
         )
+        return outcome
+
+    @property
+    def ng_box_input(self) -> str:
+        if self._io_controller is not None:
+            mapping = self._io_controller.mapping
+            if "ng_box" in mapping.di_names():
+                return f"DI{mapping.get_input('ng_box').channel}"
+            return ""
+        return "DI1" if self.io_profile == "axis" else "DI2"
+
+    def ng_box_prompt(self) -> str:
+        input_name = self.ng_box_input
+        if not input_name:
+            return "本机未配置 NG 盒输入，请核对接线配置"
+        return f"请将 NG 产品放入 NG 盒，等待 {input_name} 入盒信号解锁"
 
     @QtCore.Slot(object)
     def _on_ng_box_event(self, event) -> None:
+        if self.io_profile == "axis" and (self._axis_panel is None or not self._axis_panel.armed):
+            return
         self.ngBoxSignalChanged.emit(bool(event.state))
         if event.edge != "rising" or self._scheduler is None:
             return
         if self._scheduler.release_from_ng_box(event.timestamp):
-            self.logAppended.emit("[NG盒] DI2 上升沿有效，已自动解锁")
+            self.logAppended.emit(f"[NG盒] {self.ng_box_input} 入盒信号有效，已自动解锁")
             self._write_release_log(event_type="ng_box_release", result="granted",
-                                    message="DI2 上升沿确认 NG 产品入盒，自动解锁")
+                                    message=f"{self.ng_box_input} 确认 NG 产品入盒，自动解锁")
             self._update_status("NG 产品已入盒，等待下一次检测")
         elif self._permission_manager.storage_error:
             self._update_status()
@@ -952,7 +996,7 @@ class RuntimeController(QtCore.QObject):
 
     def release(self, password: str) -> None:
         if self.requires_ng_box_confirmation():
-            self.infoOccurred.emit("请将 NG 产品放入 NG 盒，等待 DI2 上升沿自动解锁")
+            self.infoOccurred.emit(self.ng_box_prompt())
             return
         """尝试放行 NG 锁定。"""
         if self._scheduler is None or self._permission_manager is None:

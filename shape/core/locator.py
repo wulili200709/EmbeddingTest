@@ -84,18 +84,19 @@ def _normalize_camera_role(camera_role: str) -> str:
     return normalize_camera_role(camera_role, default=DEFAULT_CAMERA_ROLE)
 
 
-def product_paths(product_dir: str, camera_role: str = "cam1") -> ProductShapePaths:
+def product_paths(product_dir: str, camera_role: str = "cam1", method: str = "shape") -> ProductShapePaths:
     normalized_role = _normalize_camera_role(camera_role)
     scoped_root = lens_correction.asset_root(product_dir, normalized_role)
-    role_dir = os.path.join(scoped_root, "shape", normalized_role)
+    gradient = method == "shape_gradient"
+    role_dir = os.path.join(scoped_root, "shape_gradient" if gradient else "shape", normalized_role)
     return ProductShapePaths(
         product_dir=product_dir,
         camera_role=normalized_role,
         role_dir=role_dir,
         model_path=os.path.join(role_dir, "model.json"),
         recipe_path=os.path.join(role_dir, "recipe.json"),
-        legacy_model_path=os.path.join(scoped_root, "line2dup_model.json"),
-        legacy_recipe_path=os.path.join(scoped_root, "line2dup_recipe.json"),
+        legacy_model_path="" if gradient else os.path.join(scoped_root, "line2dup_model.json"),
+        legacy_recipe_path="" if gradient else os.path.join(scoped_root, "line2dup_recipe.json"),
     )
 
 
@@ -107,24 +108,24 @@ def _resolve_model_file(paths: ProductShapePaths) -> str:
     return ShapeRecipeStore(paths).resolved_model_path()
 
 
-def load_recipe_for_product(product_dir: str, camera_role: str = "cam1") -> ShapeRecipe:
-    return ShapeRecipeStore(product_paths(product_dir, camera_role)).load()
+def load_recipe_for_product(product_dir: str, camera_role: str = "cam1", method: str = "shape") -> ShapeRecipe:
+    return ShapeRecipeStore(product_paths(product_dir, camera_role, method)).load()
 
 
-def resolved_recipe_path_for_product(product_dir: str, camera_role: str = "cam1") -> str:
-    return _resolve_recipe_file(product_paths(product_dir, camera_role))
+def resolved_recipe_path_for_product(product_dir: str, camera_role: str = "cam1", method: str = "shape") -> str:
+    return _resolve_recipe_file(product_paths(product_dir, camera_role, method))
 
 
-def resolved_model_path_for_product(product_dir: str, camera_role: str = "cam1") -> str:
-    return _resolve_model_file(product_paths(product_dir, camera_role))
+def resolved_model_path_for_product(product_dir: str, camera_role: str = "cam1", method: str = "shape") -> str:
+    return _resolve_model_file(product_paths(product_dir, camera_role, method))
 
 
-def save_recipe_for_product(product_dir: str, recipe: ShapeRecipe, camera_role: str = "cam1") -> None:
-    ShapeRecipeStore(product_paths(product_dir, camera_role)).save(recipe)
+def save_recipe_for_product(product_dir: str, recipe: ShapeRecipe, camera_role: str = "cam1", method: str = "shape") -> None:
+    ShapeRecipeStore(product_paths(product_dir, camera_role, method)).save(recipe)
 
 
-def recipe_is_ready(product_dir: str, camera_role: str = "cam1") -> bool:
-    paths = product_paths(product_dir, camera_role)
+def recipe_is_ready(product_dir: str, camera_role: str = "cam1", method: str = "shape") -> bool:
+    paths = product_paths(product_dir, camera_role, method)
     recipe_path = _resolve_recipe_file(paths)
     model_path = _resolve_model_file(paths)
     return os.path.exists(model_path) and os.path.exists(recipe_path)
@@ -136,10 +137,11 @@ def autogen_roi_json_from_shape_timed(
     product_dir: str,
     *,
     camera_role: str = "cam1",
+    method: str = "shape",
     scene_mask_path: str = "",
 ) -> ShapeAutogenRun:
     total_t0 = time.perf_counter()
-    paths = product_paths(product_dir, camera_role)
+    paths = product_paths(product_dir, camera_role, method)
     model_path = _resolve_model_file(paths)
     recipe_path = _resolve_recipe_file(paths)
     if not os.path.exists(model_path):
@@ -188,10 +190,11 @@ def autogen_runtime_roi_shapes_timed(
     product_dir: str,
     *,
     camera_role: str = "cam1",
+    method: str = "shape",
     scene_mask: Optional[np.ndarray] = None,
 ) -> RuntimeRoiAutogenRun:
     total_t0 = time.perf_counter()
-    paths = product_paths(product_dir, camera_role)
+    paths = product_paths(product_dir, camera_role, method)
     model_path = _resolve_model_file(paths)
     recipe_path = _resolve_recipe_file(paths)
     if not os.path.exists(model_path):
@@ -222,6 +225,7 @@ def autogen_roi_json_from_shape(
     product_dir: str,
     *,
     camera_role: str = "cam1",
+    method: str = "shape",
     scene_mask_path: str = "",
 ) -> Tuple[str, FollowResult]:
     run = autogen_roi_json_from_shape_timed(
@@ -229,6 +233,7 @@ def autogen_roi_json_from_shape(
         ref_img_path,
         product_dir,
         camera_role=camera_role,
+        method=method,
         scene_mask_path=scene_mask_path,
     )
     return run.jpath, run.result

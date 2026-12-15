@@ -116,6 +116,27 @@ class SoftwareVersionUpdateTests(unittest.TestCase):
                     (3, moved["time"], "V3.0.8", "operator", "3.0.8", "3.0.8/" + moved["id"]),
                 ])
 
+    def test_3_0_9_reuses_automatic_pre_release_entries(self):
+        notes_dir = ROOT / "releases/notes"
+        change = json.loads((notes_dir / "3.0.9.json").read_text(encoding="utf-8"))["changes"][0]
+        with tempfile.TemporaryDirectory() as directory, patch.object(AuditStore, "_ensure_defaults"):
+            root = Path(directory)
+            preview = root / "preview"
+            preview.mkdir()
+            (preview / "3.0.8.json").write_text(json.dumps({"version": "3.0.8", "changes": [change]}), encoding="utf-8")
+            store = AuditStore(root / "audit.db")
+            store.sync_software_updates(preview)
+            store.add_software_version(version="V3.0.8", summary="手工记录", operator="admin")
+            store.sync_software_updates(notes_dir)
+            self.assertEqual(store.sync_software_updates(notes_dir), 0)
+            with closing(store.connect()) as conn:
+                rows = conn.execute(
+                    "SELECT id, version, software_version, source_key FROM software_versions WHERE source_key LIKE ?",
+                    ("%/" + change["id"],),
+                ).fetchall()
+                self.assertEqual([tuple(row) for row in rows], [(1, "V3.0.9", "3.0.9", "3.0.9/" + change["id"])])
+                self.assertEqual(conn.execute("SELECT version FROM software_versions WHERE id=2").fetchone()[0], "V3.0.8")
+
     def test_original_manual_records_are_reformatted_in_place(self):
         notes_dir = ROOT / "releases/notes"
         with tempfile.TemporaryDirectory() as directory, patch.object(AuditStore, "_ensure_defaults"):

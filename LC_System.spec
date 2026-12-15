@@ -15,7 +15,7 @@ SDK_ROOT = REPO_ROOT / "NKDIOLC_SDK"
 RES_ROOT = APP_ROOT / "res"
 CONFIG_ROOT = APP_ROOT / "config"
 BUILD_METADATA_ROOT = APP_ROOT / "artifacts" / "build" / "metadata" / "full"
-SESSION_ROOT = APP_ROOT / ".qr_session"
+SESSION_TEMPLATE = APP_ROOT / "tools" / "templates" / "default_session"
 ORT_BACKBONE_CACHE_ROOT = APP_ROOT / ".cache" / "ort_backbones"
 MVIMPORT_ROOT = APP_ROOT / "third_party" / "MvImport"
 NKIO_ROOT = APP_ROOT / "third_party" / "nkio"
@@ -125,9 +125,14 @@ if VERSION_SOURCE.exists():
     datas.append(_pair(VERSION_SOURCE, "EmbeddingTest"))
 if BUILD_MANIFEST_SOURCE is not None and BUILD_MANIFEST_SOURCE.exists():
     datas.append(_pair(BUILD_MANIFEST_SOURCE, "EmbeddingTest"))
+# Both build paths use this allowlist. Never collect the workstation's live product directory.
+datas.extend([
+    _pair(SESSION_TEMPLATE / "products.json", "EmbeddingTest/.qr_session"),
+    _pair(SESSION_TEMPLATE / "Default" / "session.json", "EmbeddingTest/.qr_session/Default"),
+    _pair(SESSION_TEMPLATE / "Default" / "inspection_items.json", "EmbeddingTest/.qr_session/Default"),
+])
 for src, dest in (
     (RES_ROOT, "EmbeddingTest/res"),
-    (SESSION_ROOT, "EmbeddingTest/.qr_session"),
     (ORT_BACKBONE_CACHE_ROOT, "EmbeddingTest/.cache/ort_backbones"),
 ):
     if src.exists():
@@ -182,95 +187,109 @@ for path in ROOT_LEVEL_DATA_FILES:
         datas.append(_pair(path))
 
 
-hiddenimports = sorted(
-    set(
-        collect_submodules("algorithms")
-        + collect_submodules("application")
-        + collect_submodules("application.runtime")
-        + collect_submodules("common")
-        + collect_submodules("config")
-        + collect_submodules("devices")
-        + collect_submodules("domain")
-        + collect_submodules("infrastructure")
-        + collect_submodules("ncc")
-        + collect_submodules("shape")
-        + collect_submodules("services")
-        + collect_submodules("ui")
-        + [
-            "algorithms.api",
-            "algorithms.embedding",
-            "algorithms.embedding_core",
-            "algorithms.localization",
-            "algorithms.traditional",
-            "application.algorithm_controller",
-            "application.inspection_executor",
-            "application.product_session",
-            "application.runtime",
-            "application.runtime.controller",
-            "application.runtime_context",
-            "common.algorithm_codes",
-            "common.app_paths",
-            "common.labelme_io",
-            "common.path_utils",
-            "common.safe_io",
-            "domain.inspection_items",
-            "domain.inspection_models",
-            "domain.result_aggregator",
-            "matplotlib.backends.backend_qtagg",
-            "matplotlib.figure",
-            "ncc.authoring",
-            "ncc.ui",
-            "ncc.ui.workbench_dialog",
-            "ui.debug.embedding_analysis",
-            "ui.debug.embedding_analysis_dialog",
-            "ui.debug.roi_canvas_pyside6",
-            "ui.debug.tool_page",
-            "ui.debug.tool_page.camera_debug_view",
-            "ui.debug.tool_page.io_debug_view",
-            "ui.debug.tool_page.page",
-            "ui.runtime.runtime_mode_pyside6",
-            "ui.runtime.run_main_window",
-            "shape.core.recipe_labels",
-            "ui.shape_template",
-            "ui.shape_template.template_page_pyside6",
-            "CameraParams_const",
-            "CameraParams_header",
-            "MvCameraControl_class",
-            "MvErrorDefine_const",
-            "PixelType_header",
-        ]
+PACKAGES = (
+    "algorithms", "application", "common", "config", "devices", "domain",
+    "infrastructure", "ncc", "shape", "services", "ui",
+)
+reuse = "--reuse" in sys.argv[1:]
+cache = None
+if BUILD_MANIFEST_SOURCE is not None:
+    sys.path.insert(0, str(APP_ROOT / "tools"))
+    try:
+        from incremental_release import ReleaseCache
+        cache = ReleaseCache(APP_ROOT, Path(workpath), PACKAGES, datas, binaries)
+    except Exception as error:
+        print(f"Release cache unavailable: {error}", flush=True)
+    finally:
+        sys.path.pop(0)
+
+if reuse:
+    if cache is None:
+        raise SystemExit(42)
+    try:
+        pyz = cache.load()
+        scripts = cache.scripts
+    except SyntaxError:
+        raise
+    except Exception as error:
+        print(f"Cannot reuse release: {error}", flush=True)
+        raise SystemExit(42)
+else:
+    hiddenimports = [
+        "algorithms.api",
+        "algorithms.embedding",
+        "algorithms.embedding_core",
+        "algorithms.localization",
+        "algorithms.traditional",
+        "application.algorithm_controller",
+        "application.inspection_executor",
+        "application.product_session",
+        "application.runtime",
+        "application.runtime.controller",
+        "application.runtime_context",
+        "common.algorithm_codes",
+        "common.app_paths",
+        "common.labelme_io",
+        "common.path_utils",
+        "common.safe_io",
+        "domain.inspection_items",
+        "domain.inspection_models",
+        "domain.result_aggregator",
+        "matplotlib.backends.backend_qtagg",
+        "matplotlib.figure",
+        "ncc.authoring",
+        "ncc.ui",
+        "ncc.ui.workbench_dialog",
+        "ui.debug.embedding_analysis",
+        "ui.debug.embedding_analysis_dialog",
+        "ui.debug.roi_canvas_pyside6",
+        "ui.debug.tool_page",
+        "ui.debug.tool_page.camera_debug_view",
+        "ui.debug.tool_page.io_debug_view",
+        "ui.debug.tool_page.page",
+        "ui.runtime.runtime_mode_pyside6",
+        "ui.runtime.run_main_window",
+        "shape.core.recipe_labels",
+        "ui.shape_template",
+        "ui.shape_template.template_page_pyside6",
+        "CameraParams_const",
+        "CameraParams_header",
+        "MvCameraControl_class",
+        "MvErrorDefine_const",
+        "PixelType_header",
+    ]
+    for package in (*PACKAGES, "application.runtime"):
+        hiddenimports.extend(collect_submodules(package))
+
+    ultralytics_bundle = collect_all("ultralytics")
+    datas += ultralytics_bundle[0]
+    binaries += ultralytics_bundle[1]
+    hiddenimports = sorted(set(hiddenimports + ultralytics_bundle[2]))
+
+    a = Analysis(
+        [str(APP_ROOT / "Main.py")],
+        pathex=[str(APP_ROOT), str(MVIMPORT_ROOT)],
+        binaries=binaries,
+        datas=datas,
+        hiddenimports=hiddenimports,
+        hookspath=[],
+        hooksconfig={},
+        runtime_hooks=[],
+        excludes=[
+            "IPython",
+            "jinja2",
+            "matplotlib_inline",
+            "tensorboard",
+            "torch.utils.tensorboard",
+        ],
+        noarchive=False,
     )
-)
-
-
-ultralytics_bundle = collect_all("ultralytics")
-datas += ultralytics_bundle[0]
-binaries += ultralytics_bundle[1]
-hiddenimports = sorted(set(hiddenimports + ultralytics_bundle[2]))
-
-a = Analysis(
-    [str(APP_ROOT / "Main.py")],
-    pathex=[str(APP_ROOT), str(MVIMPORT_ROOT)],
-    binaries=binaries,
-    datas=datas,
-    hiddenimports=hiddenimports,
-    hookspath=[],
-    hooksconfig={},
-    runtime_hooks=[],
-    excludes=[
-        "IPython",
-        "jinja2",
-        "matplotlib_inline",
-        "tensorboard",
-        "torch.utils.tensorboard",
-    ],
-    noarchive=False,
-)
-pyz = PYZ(a.pure)
+    pyz = PYZ(a.pure)
+    scripts = a.scripts
 
 exe = EXE(
     pyz,
-    a.scripts,
+    scripts,
     [],
     exclude_binaries=True,
     name="LC System",
@@ -291,13 +310,26 @@ exe = EXE(
     version=str(VERSION_INFO_PATH) if VERSION_INFO_PATH is not None and VERSION_INFO_PATH.exists() else None,
 )
 
-coll = COLLECT(
-    exe,
-    a.binaries,
-    a.zipfiles,
-    a.datas,
-    strip=False,
-    upx=True,
-    upx_exclude=[],
-    name="LC System",
-)
+output = Path(DISTPATH) / "LC System"
+if reuse:
+    cache.collect(exe, output)
+else:
+    coll = COLLECT(
+        exe,
+        a.binaries,
+        a.zipfiles,
+        a.datas,
+        strip=False,
+        upx=True,
+        upx_exclude=[],
+        name="LC System",
+    )
+
+if cache is not None:
+    try:
+        if not reuse:
+            cache.capture(pyz, scripts, coll.toc)
+        cache.save(pyz, output)
+    except Exception as error:
+        # A cache is optional. A successful full build is still a valid release.
+        print(f"Release cache not saved: {error}", flush=True)

@@ -85,7 +85,9 @@ class RuntimeCameraLogService:
             return
 
     def _should_record(self, message: str) -> bool:
-        if self.is_detailed() or message.startswith("[trigger-summary]"):
+        # Axis panel events include input changes and post-cycle drive feedback.
+        # Keep them even when temporary camera diagnostics are off.
+        if self.is_detailed() or message.startswith(("[trigger-summary]", "[axis-start]", "[双轴]", "[motion] 轴报警")):
             return True
         lowered = message.casefold()
         return any(marker in lowered for marker in _ERROR_MARKERS)

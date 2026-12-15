@@ -4,6 +4,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import tempfile
 import threading
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -11,7 +12,8 @@ from unittest.mock import Mock, patch
 from application.runtime import execution, motion as integration
 from application.runtime.capture_plan import build_capture_plan
 from application.runtime.controller import RuntimeController
-from devices.m56_servo import SimDrive
+from common.runtime_camera_logging import RuntimeCameraLogService
+from devices.m56_servo import STO_ALARM, SimDrive
 from services.inspection_runtime import CameraInspectionOutcome
 from services.manual_motion import AxisSettings, ManualMotion, MotionSettingsStore
 
@@ -94,6 +96,398 @@ class AutomaticMotionTests(unittest.TestCase):
         self.assertTrue(handled)
         return result
 
+    def prepare_single_cycle(self, alarms=(STO_ALARM, STO_ALARM)):
+        from application.runtime.axis_panel import AxisPanel
+        from devices.io_mapping import IoMapping
+        from services.machine_io import inputs
+
+        self.configure("servo")
+        r = self.runtime
+        r.io_profile = "axis"
+        r._axis_runtime_workspace = True
+        r._panelStart = Mock()
+        r._reject_pending_ng = lambda: False
+        r._reload_runtime_context = Mock()
+        r._required_roles = lambda: self.roles
+        r._lock_on_ng = False
+        r._io_controller = io = Mock(is_open=True)
+        mapping = IoMapping.from_json_file(Path(__file__).resolve().parents[1] / "config/defaults/io_mapping_axis.json")
+        io.mapping = IoMapping.from_dict(dict(mapping.to_dict(), axis_trigger_mode="start_or_pedal"))
+        r._axis_panel = panel = AxisPanel(r, io)
+        panel.armed = True
+        r.ngBoxSignalChanged = Mock()
+        r.motionProgress = Mock()
+        r._run_trigger = Mock(side_effect=self.run_cycle)
+        r._submit_trigger_task = Mock(return_value=True)
+        self.ready_word = (1 << 3) | (1 << 5) | (1 << 6)
+        self.clock = 0
+        self.alarms = list(alarms)
+        self.clear_succeeds = True
+        self.on_command = lambda *args: None
+
+        class Drive(self.motion.drive_factory):
+            def snapshot(drive):
+                return replace(super().snapshot(), al=self.alarms[drive.index % 2])
+
+            def opcode(drive, code):
+                super().opcode(code)
+                if code == 0xBA and self.clear_succeeds:
+                    self.alarms[drive.index % 2] = 0
+                self.on_command(drive.index, code)
+
+        self.motion.drive_factory = Drive
+
+        def poll(word):
+            self.clock += .07
+            io.board.read_di_word.return_value = word
+            panel.poll(inputs(io), self.clock)
+        self.poll_word = poll
+        for target, value in (("settings_for_runtime", self.store), ("runtime_capture_plan", self.plan)):
+            patcher = patch("application.runtime.axis_panel." + target, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return panel
+
+    def single_request(self, button):
+        panel = self.runtime._axis_panel
+        for bit in (0, 0, button, button):
+            self.poll_word(self.ready_word | bit)
+        self.assertIsNotNone(panel.pending)
+        self.runtime._submit_trigger_task.reset_mock()
+        panel.accept(panel.pending)
+        self.runtime._submit_trigger_task.assert_called_once()
+        self.runtime._axis_stop_requested.clear()  # RuntimeController clears it on fresh submission.
+        return self.runtime._submit_trigger_task.call_args.args[0]
+
+    def test_single_load_pedal_then_green_each_prepare_and_inspect_exactly_one(self):
+        panel = self.prepare_single_cycle()
+        for i, button in enumerate((1, 4)):
+            self.alarms[:] = [STO_ALARM, STO_ALARM]
+            self.events.clear()
+            self.poll_word(self.ready_word & ~(1 << 6))
+            self.poll_word(self.ready_word & ~(1 << 5))
+            self.poll_word(self.ready_word)
+            self.assertIsNone(panel.pending)
+            self.assertEqual(self.events, [])
+            job = self.single_request(button)
+            job()
+            first, second = i * 2, i * 2 + 1
+            self.assertEqual(self.events[:6], [
+                ("opcode", first, 0xBA), ("opcode", second, 0xBA),
+                ("opcode", first, 0x9f), ("opcode", second, 0x9f),
+                ("brake", first, True), ("brake", second, True)])
+            self.assertEqual([e[1] for e in self.events if e[0] == "inspect"], self.roles)
+            self.assertEqual(self.events[-4:], [
+                ("brake", first, False), ("brake", second, False), ("close", first), ("close", second)])
+            self.assertFalse(self.motion.drives)
+            self.assertFalse(panel.active)
+            self.assertEqual(self.runtime.motionProgress.emit.call_args.args[0].stage, "complete")
+            for _ in range(3):
+                self.poll_word(self.ready_word | button)
+            self.assertIsNone(panel.pending)
+            self.assertEqual(self.runtime._run_trigger.call_count, i + 1)
+
+    def test_single_rejects_non_sto_before_any_reset_or_enable(self):
+        self.prepare_single_cycle([STO_ALARM, STO_ALARM | 1])
+        self.single_request(1)()
+        self.assertFalse([e for e in self.events if e[0] == "opcode" and e[2] in (0xba, 0x9f)])
+        self.runtime._run_trigger.assert_not_called()
+        self.assertEqual(self.runtime.motionProgress.emit.call_args.args[0].stage, "error")
+
+    def test_overload_on_start_is_translated_and_never_reset(self):
+        self.prepare_single_cycle([0x20002000, 0])
+        self.single_request(1)()
+        self.assertFalse([e for e in self.events if e[0] == "opcode" and e[2] in (0xba, 0x9f, 0x67)])
+        detail = self.runtime.motionProgress.emit.call_args.args[0].detail
+        self.assertIn("轴1 电机重载保护 + 电机动作异常保护", detail)
+        self.assertIn("未发送使能指令", detail)
+        self.assertIn("AL=20002000", detail)
+
+    def test_close_logs_last_enable_feedback_without_extra_commands(self):
+        self.roles = self.roles[:1]
+        self.prepare_single_cycle([0, 0])
+        self.single_request(1)()
+        log, = [c.args[0] for c in self.runtime.logAppended.emit.call_args_list if "断开通信前采样" in c.args[0]]
+        self.assertIn("轴1 无报警 · 已使能", log)
+        self.assertIn("位置=100 编码器=100", log)
+        self.assertIn("轴2 无报警 · 已使能", log)
+        self.assertEqual(self.events[-4:], [("brake", 0, False), ("brake", 1, False), ("close", 0), ("close", 1)])
+
+    def test_combined_alarm_never_auto_resets_on_panel_start(self):
+        self.prepare_single_cycle([0x20020000, 0])
+        self.single_request(1)()
+        self.assertFalse([e for e in self.events if e[0] == "opcode" and e[2] in (0xba, 0x9f, 0x67)])
+        self.runtime._run_trigger.assert_not_called()
+        self.assertEqual(self.runtime.motionProgress.emit.call_args.args[0].stage, "error")
+
+    def test_single_persistent_sto_prevents_enabling_and_does_not_retry(self):
+        self.prepare_single_cycle([0, STO_ALARM])
+        self.clear_succeeds = False
+        self.single_request(4)()
+        self.assertEqual([e for e in self.events if e[0] == "opcode" and e[2] != 0xe2],
+                         [("opcode", 1, 0xBA)])
+        self.runtime._run_trigger.assert_not_called()
+        self.assertNotIn(("brake", 0, True), self.events)
+        trace, = [call.args[0] for call in self.runtime.logAppended.emit.call_args_list
+                  if call.args[0].startswith("[axis-start]")]
+        self.assertRegex(trace, r"轴2清警后 [^ ]+ 轴2 AL=00020000")
+        self.assertIn("使能前复核", trace)
+        self.assertNotIn("轴1使能前", trace)
+        self.assertIn("轴2 AL=00020000", self.runtime.motionProgress.emit.call_args.args[0].detail)
+
+    def test_single_sto_then_delayed_enable_waits_for_each_axis_without_replaying(self):
+        self.roles = self.roles[:1]
+        self.prepare_single_cycle()
+        remaining = [2, 1]
+
+        class SlowDrive(self.motion.drive_factory):
+            def snapshot(drive):
+                sample = super().snapshot()
+                if sample.al:
+                    return replace(sample, sc=0x00060004)
+                if drive.enabled and remaining[drive.index]:
+                    remaining[drive.index] -= 1
+                    return replace(sample, sc=0x00068000)
+                return replace(sample, sc=sample.sc | 0x60000 if drive.enabled else 0x00068000)
+
+        self.motion.drive_factory = SlowDrive
+        self.single_request(1)()
+        self.assertEqual(remaining, [0, 0])
+        stages = [c.args[0].stage for c in self.runtime.motionProgress.emit.call_args_list]
+        self.assertEqual(stages[:6], ["connecting", "preparing", "enabling_1", "enabling_2",
+                                     "enabled", "axes_ready"])
+        self.assertEqual(stages[-1], "complete")
+        self.assertEqual(self.events[:6], [
+            ("opcode", 0, 0xBA), ("opcode", 1, 0xBA),
+            ("opcode", 0, 0x9f), ("opcode", 1, 0x9f),
+            ("brake", 0, True), ("brake", 1, True)])
+        self.assertEqual(self.runtime._frame_grab_service.capture_once.call_count, 1)
+        trace, = [c.args[0] for c in self.runtime.logAppended.emit.call_args_list
+                  if c.args[0].startswith("[axis-start]")]
+        self.assertRegex(trace, r"轴1使能后 [^|]+SC=00068000 使能=0")
+        self.assertRegex(trace, r"轴1使能末次反馈 [^|]+SC=00068009 使能=1")
+        self.assertRegex(trace, r"轴1使能指令 发出=\S+ 确认=\S+ 耗时=[\d.]+ms 读回次数=3")
+        self.assertRegex(trace, r"轴2使能指令 发出=\S+ 确认=\S+ 耗时=[\d.]+ms 读回次数=2")
+
+    def test_default_log_captures_enable_timeout_after_cleared_sto(self):
+        self.prepare_single_cycle([0, STO_ALARM])
+        log = RuntimeCameraLogService(Path(self.tmp.name) / "runtime_camera.log")
+        self.runtime.logAppended.emit.side_effect = log.record
+
+        class LagDrive(self.motion.drive_factory):
+            def snapshot(drive):
+                sample = super().snapshot()
+                if drive.index == 1 and drive.enabled:
+                    return replace(sample, sc=sample.sc & ~1)
+                return sample
+
+        self.motion.drive_factory = LagDrive
+        try:
+            self.poll_word(self.ready_word & ~(1 << 6))
+            self.poll_word(self.ready_word)
+            self.single_request(4)()
+        finally:
+            log.shutdown()
+        lines = log.path.read_text(encoding="utf-8").splitlines()
+        inputs = [line for line in lines if "[双轴] 输入采样" in line]
+        self.assertEqual(len(inputs), 2)
+        self.assertIn("curtain_clear=0", inputs[0])
+        self.assertIn("safety_ok=1 curtain_clear=1 machine_off=0", inputs[1])
+        trace, = [line for line in lines if "[axis-start]" in line]
+        self.assertIn("产品=product 模式=servo", trace)
+        self.assertRegex(trace, r"启动初检 [^|]+轴2 AL=00020000")
+        self.assertRegex(trace, r"轴2清警后 \+\d+\.\dms 轴2 AL=00000000")
+        self.assertRegex(trace, r"轴2使能后 [^|]+轴2 AL=00000000 SC=00008008 使能=0")
+        self.assertRegex(trace, r"轴2使能指令 发出=\S+ 中止=\S+ 耗时=[\d.]+ms 读回次数=\d+")
+        message = "轴2使能确认超时，限时 500 ms，轴2 AL=00000000 SC=00008008 使能=0 ServoReady=1 故障位=0"
+        self.assertIn(message, self.runtime.motionProgress.emit.call_args.args[0].detail)
+        self.assertTrue(any("[双轴] 运行中止：" + message in line for line in lines))
+        self.assertEqual([e for e in self.events if e[0] == "opcode" and e[2] != 0xe2],
+                         [("opcode", 1, 0xBA), ("opcode", 0, 0x9f), ("opcode", 1, 0x9f)])
+        self.assertFalse(any(e[0] == "brake" and e[2] for e in self.events))
+        self.assertFalse(any(e[0] in ("target", "capture") for e in self.events))
+        self.assertFalse(self.motion.drives)
+
+    def test_enable_pending_latches_curtain_drop_even_if_it_recovers(self):
+        self.prepare_single_cycle([0, 0])
+        def interrupt(wait):
+            self.poll_word(self.ready_word & ~(1 << 6))
+            self.poll_word(self.ready_word)
+            return True
+        self.on_command = lambda index, code: setattr(self.drives[index], "enabled", False)
+        with patch.object(self.motion.cancel, "wait", side_effect=interrupt) as waited:
+            self.single_request(4)()
+        waited.assert_called_once()
+        status = self.runtime.motionProgress.emit.call_args.args[0]
+        self.assertEqual(status.stage, "error")
+        self.assertIn("光栅未就绪", status.detail)
+        self.assertEqual([e for e in self.events if e[0] == "opcode" and e[2] != 0xe2],
+                         [("opcode", 0, 0x9f)])
+        self.assertFalse(any(e[0] == "brake" and e[2] for e in self.events))
+        self.assertFalse(self.motion.drives)
+        self.runtime._run_trigger.assert_not_called()
+
+    def test_new_alarm_on_other_axis_while_enable_pending_aborts_without_reset(self):
+        self.prepare_single_cycle([0, 0])
+        def interrupt(wait):
+            self.alarms[1] = STO_ALARM
+            return False
+        self.on_command = lambda index, code: setattr(self.drives[index], "enabled", False)
+        with patch.object(self.motion.cancel, "wait", side_effect=interrupt) as waited:
+            self.single_request(1)()
+        waited.assert_called_once()
+        status = self.runtime.motionProgress.emit.call_args.args[0]
+        self.assertEqual(status.stage, "error")
+        self.assertIn("轴2 存在 STO 报警", status.detail)
+        self.assertEqual([e for e in self.events if e[0] == "opcode" and e[2] != 0xe2],
+                         [("opcode", 0, 0x9f)])
+        self.assertFalse(any(e[0] == "brake" and e[2] for e in self.events))
+        self.runtime._run_trigger.assert_not_called()
+
+    def test_diagnostics_failure_does_not_mask_drive_error(self):
+        self.prepare_single_cycle([0x20020000, 0])
+
+        def broken_log(line):
+            if line.startswith(("[双轴] 输入采样", "[axis-start]")):
+                raise IOError("diagnostic sink unavailable")
+
+        self.runtime.logAppended.emit.side_effect = broken_log
+        self.single_request(4)()
+        status = self.runtime.motionProgress.emit.call_args.args[0]
+        self.assertEqual(status.stage, "error")
+        self.assertIn("轴1 STO", status.detail)
+        self.assertIn("AL=20020000", status.detail)
+        self.assertFalse(self.motion.drives)
+        self.runtime._run_trigger.assert_not_called()
+
+    def test_single_rechecks_inputs_before_work_even_if_poller_has_not_seen_loss(self):
+        self.prepare_single_cycle()
+        for lost in (3, 5, 6):
+            job = self.single_request(4)
+            self.runtime._io_controller.board.read_di_word.return_value &= ~(1 << lost)
+            job()
+            self.assertEqual(self.events, [])
+            self.assertFalse(self.runtime._axis_panel.active)
+        self.runtime._run_trigger.assert_not_called()
+
+    def test_single_curtain_drop_during_reset_prevents_enable_even_if_restored(self):
+        self.prepare_single_cycle()
+        def interrupt(index, code):
+            if index == 0 and code == 0xba:
+                self.poll_word(self.ready_word & ~(1 << 6))
+                self.poll_word(self.ready_word)
+        self.on_command = interrupt
+        self.single_request(1)()
+        self.assertEqual([e for e in self.events if e[0] == "opcode" and e[2] != 0xe2],
+                         [("opcode", 0, 0xba)])
+        self.runtime._run_trigger.assert_not_called()
+        self.assertFalse(self.motion.drives)
+
+    def test_single_lost_enable_on_partner_prevents_both_brake_releases(self):
+        self.prepare_single_cycle([0, 0])
+        def disable_first(index, code):
+            if index == 1 and code == 0x9f:
+                self.drives[0].enabled = False
+        self.on_command = disable_first
+        self.single_request(1)()
+        self.assertIn(("opcode", 1, 0x9f), self.events)
+        self.assertFalse(any(e[0] == "brake" and e[2] for e in self.events))
+        self.assertFalse(any(e[0] == "opcode" and e[2] == 0xba for e in self.events))
+        self.runtime._run_trigger.assert_not_called()
+
+    def test_single_interruption_during_move_is_not_treated_as_normal_loading(self):
+        self.prepare_single_cycle([0, 0])
+        def trip(index, code):
+            if index == 0 and code == 0x67:
+                self.poll_word(self.ready_word & ~(1 << 6))
+                self.poll_word(self.ready_word)
+        self.on_command = trip
+        self.single_request(4)()
+        self.assertTrue(self.motion.fault)
+        self.assertEqual(self.runtime.motionProgress.emit.call_args.args[0].stage, "error")
+        self.assertFalse(any(e[0] == "inspect" for e in self.events))
+        self.events.clear()
+        self.alarms[:] = [STO_ALARM, STO_ALARM]
+        self.single_request(1)()
+        self.assertEqual(self.events, [])
+        self.assertTrue(self.motion.fault)
+        self.assertEqual(self.runtime.motionProgress.emit.call_args.args[0].stage, "error")
+
+    def test_single_losing_feedback_before_brake_never_releases(self):
+        self.prepare_single_cycle([0, 0])
+        def interrupt(index, code):
+            if index == 1 and code == 0x9f:
+                self.runtime._io_controller.board.read_di_word.return_value &= ~(1 << 5)
+        self.on_command = interrupt
+        self.single_request(4)()
+        self.assertFalse(any(e[0] == "brake" and e[2] for e in self.events))
+        self.runtime._run_trigger.assert_not_called()
+        self.assertEqual(self.runtime.motionProgress.emit.call_args.args[0].stage, "error")
+
+    def test_single_cannot_replay_after_workspace_exit_or_io_failure(self):
+        panel = self.prepare_single_cycle()
+        job = self.single_request(1)
+        RuntimeController.set_axis_runtime_workspace(self.runtime, False)
+        RuntimeController.set_axis_runtime_workspace(self.runtime, True)
+        job()
+        self.assertEqual(self.events, [])
+        job = self.single_request(4)
+        self.runtime._io_controller.board.read_di_word.side_effect = OSError("board offline")
+        job()
+        self.assertFalse(panel.active)
+        self.assertEqual(self.events, [])
+        self.runtime._run_trigger.assert_not_called()
+
+    def test_panel_stop_during_first_view_finishes_the_part_then_brakes(self):
+        from application.runtime.axis_panel import AxisPanel
+        from devices.io_mapping import IoMapping
+        self.configure("servo")
+        r = self.runtime
+        r.io_profile = "axis"
+        r._reject_pending_ng = lambda: False
+        r._reload_runtime_context = Mock()
+        r._required_roles = lambda: self.roles
+        r._lock_on_ng = False
+        r._io_controller = io = Mock(is_open=True)
+        io.mapping = IoMapping.from_json_file(Path(__file__).resolve().parents[1] / "config/defaults/io_mapping_axis.json")
+        io.board.read_di_word.return_value = (1 << 3) | (1 << 5) | (1 << 6)
+        r._axis_panel = panel = AxisPanel(r, io)
+        values = dict(machine_on=False, machine_off=False, curtain_clear=True,
+                      safety_ok=True, foot_switch=False)
+        panel.poll(values, 0)
+        panel.poll(values, 1)
+        panel.active = True
+
+        def press_when_ready(event):
+            if event.stage == "waiting" and not panel.draining:
+                panel.poll(dict(values, foot_switch=True), 1.1)
+                panel.poll(dict(values, foot_switch=True), 1.16)
+                panel.poll(values, 1.2)
+
+        r.motionProgress = Mock()
+        r.motionProgress.emit.side_effect = press_when_ready
+        def inspect(role, frame, **kwargs):
+            if role == "cam1":
+                panel.poll(dict(values, machine_off=True), 2)
+            return self.inspect(role, frame, **kwargs)
+        r._inspect_frame.side_effect = inspect
+        r._run_trigger = lambda: self.run_cycle()
+        with patch("application.runtime.axis_panel.settings_for_runtime", return_value=self.store), \
+                patch("application.runtime.axis_panel.runtime_capture_plan", return_value=self.plan), \
+                patch("application.runtime.axis_panel.time") as panel_clock:
+            panel_clock.sleep.side_effect = AssertionError("Pedal press did not start the inspection")
+            panel.run()
+        self.assertEqual([e[1] for e in self.events if e[0] == "inspect"], self.roles)
+        self.assertEqual([e[2] for e in self.events if e[0] == "capture"],
+                         [(100, -100), (200, -200), (300, -300), (400, -400)])
+        self.assertTrue(panel.draining)
+        self.assertTrue(all(("brake", i, False) in self.events for i in range(2)))
+        self.assertFalse(self.motion.drives)
+        self.assertFalse(panel.running)
+        self.assertFalse(panel.active)
+        r._tower_light_controller.show_ok.assert_called_once()
+        self.assertTrue(all(c.args == (1,) for c in r._light_controller.prepare_capture.call_args_list))
+
     def test_old_product_never_creates_or_connects_axes(self):
         del self.runtime._axis_motion
         with patch.object(integration, "motion_for_runtime") as factory:
@@ -135,6 +529,8 @@ class AutomaticMotionTests(unittest.TestCase):
 
     def test_four_points_capture_same_camera_after_arrival_and_aggregate_and(self):
         self.configure()
+        progress = []
+        self.runtime.motionProgress = SimpleNamespace(emit=progress.append)
         from services.inspection_scheduler import InspectionScheduler
         from services.permission_manager import PermissionManager
         from services.run_state import RunStateMachine, RunState
@@ -147,6 +543,15 @@ class AutomaticMotionTests(unittest.TestCase):
         self.assertEqual(result.final_result, "NG")
         self.assertEqual(self.runtime._scheduler.state, RunState.LockedByNg)
         self.assertEqual(list(result.camera_outcomes), self.roles)
+        self.assertEqual(progress[-1].stage, "complete")
+        for role in self.roles:
+            events = [event for event in progress if event.role == role]
+            stages = [event.stage for event in events]
+            self.assertLess(stages.index("moving"), stages.index("arrived"))
+            self.assertLess(stages.index("arrived"), stages.index("capturing"))
+            self.assertLess(stages.index("capturing"), stages.index("inspecting"))
+            arrival = events[stages.index("arrived")]
+            self.assertEqual(arrival.positions, arrival.targets)
         self.assertEqual([e for e in self.events if e[0] == "capture"], [
             ("capture", "cam1", (i * 100, -i * 100)) for i in range(1, 5)
         ])
@@ -156,6 +561,110 @@ class AutomaticMotionTests(unittest.TestCase):
                             self.events.index(("target", 0, (i + 1) * 100)))
         self.assertEqual(self.events[-4:], [("brake", 0, False), ("brake", 1, False), ("close", 0), ("close", 1)])
         self.assertFalse(self.motion.drives)
+
+    def test_three_inspections_then_park_before_ng_and_no_extra_capture(self):
+        self.configure()
+        self.store.save_park_point([-700, 800], True)
+        self.store.enable_park(True, True)
+        progress = []
+        self.runtime.motionProgress = SimpleNamespace(emit=progress.append)
+        def inspect(role, frame, **kwargs):
+            self.inspect(role, frame, **kwargs)
+            return CameraInspectionOutcome(role, "NG" if role == "cam2" else "OK")
+        self.runtime._inspect_frame.side_effect = inspect
+        self.runtime._scheduler.on_completed.side_effect = lambda **kwargs: self.events.append(("result",))
+        result = self.run_cycle(self.roles[:3])
+        self.assertEqual((result.final_result, result.error_message), ("NG", ""))
+        self.assertEqual(list(result.camera_outcomes), self.roles[:3])
+        self.assertEqual(self.runtime._frame_grab_service.capture_once.call_count, 3)
+        self.assertLess(self.events.index(("inspect", "cam3")), self.events.index(("target", 0, -700)))
+        self.assertLess(self.events.index(("target", 1, 800)), self.events.index(("result",)))
+        self.assertEqual(progress[-1].positions, (-700, 800))
+        self.assertEqual(progress[-1].order, tuple(self.roles[:3]))
+        self.assertIn("parked", [s.stage for s in progress])
+
+    def test_reused_panel_cycle_parks_after_each_product(self):
+        self.configure()
+        self.store.save_park_point([500, 600], True)
+        self.store.enable_park(True, True)
+        roles = self.roles[:3]
+        cycle = self.runtime._panel_cycle = integration._new_cycle(self.runtime, self.store, "simulation", roles)
+        self.addCleanup(cycle.finish)
+        cycle.start()
+        for _ in range(2):
+            result = self.run_cycle(roles)
+            self.assertEqual((result.final_result, result.error_message), ("OK", ""))
+            self.assertEqual(tuple(d.pos for d in self.drives), (500, 600))
+            self.assertTrue(cycle.started)
+        self.assertEqual(self.runtime._frame_grab_service.capture_once.call_count, 6)
+        self.assertEqual([e[2] for e in self.events if e[:2] == ("target", 0)], [100, 200, 300, 500] * 2)
+
+    def test_single_cycle_parks_before_brake_and_completion(self):
+        self.roles = self.roles[:1]
+        self.prepare_single_cycle([0, 0])
+        self.store.save_park_point([450, -550], False)
+        self.store.enable_park(True, False)
+        self.single_request(1)()
+        self.assertLess(self.events.index(("target", 1, -550)), self.events.index(("brake", 0, False)))
+        final = self.runtime.motionProgress.emit.call_args.args[0]
+        self.assertEqual((final.stage, final.positions, final.role), ("complete", (450, -550), "park"))
+        self.runtime._frame_grab_service.capture_once.assert_called_once()
+
+    def test_panel_stop_on_last_frame_prevents_new_park_move(self):
+        self.roles = self.roles[:1]
+        panel = self.prepare_single_cycle([0, 0])
+        self.store.save_park_point([450, -550], False)
+        self.store.enable_park(True, False)
+        def stop(*args, **kwargs):
+            panel.draining = True
+            return self.inspect(*args, **kwargs)
+        self.runtime._inspect_frame.side_effect = stop
+        self.single_request(1)()
+        self.assertNotIn(("target", 0, 450), self.events)
+        self.runtime._tower_light_controller.show_ok.assert_not_called()
+        self.assertEqual(self.runtime.motionProgress.emit.call_args.args[0].stage, "error")
+
+    def test_safety_loss_while_returning_aborts_without_replaying_motion(self):
+        self.roles = self.roles[:1]
+        self.prepare_single_cycle([0, 0])
+        self.store.save_park_point([450, -550], False)
+        self.store.enable_park(True, False)
+        def drop_safety(index, code):
+            if index == 1 and code == 0x67 and self.runtime._panel_cycle.returning:
+                self.poll_word(self.ready_word & ~(1 << 6))
+        self.on_command = drop_safety
+        self.single_request(1)()
+        self.assertEqual(self.events.count(("target", 1, -550)), 1)
+        self.assertFalse(self.motion.drives)
+        self.runtime._tower_light_controller.show_ok.assert_not_called()
+        self.runtime._scheduler.on_completed.assert_not_called()
+        self.assertEqual(self.runtime.motionProgress.emit.call_args.args[0].stage, "error")
+
+    def test_park_failure_never_publishes_ok_or_retries(self):
+        self.configure()
+        self.store.save_park_point([-700, 800], True)
+        self.store.enable_park(True, True)
+        def inspect(*args, **kwargs):
+            self.drives[0].lose_fp_reply = True
+            return self.inspect(*args, **kwargs)
+        self.runtime._inspect_frame.side_effect = inspect
+        result = self.run_cycle(["cam1"])
+        self.assertTrue(result.error_message)
+        self.assertEqual(result.final_result, "NG")
+        self.assertEqual(self.events.count(("target", 0, -700)), 1)
+        self.runtime._tower_light_controller.show_ok.assert_not_called()
+        self.assertFalse(self.motion.drives)
+
+    def test_invalid_park_rejected_before_connect(self):
+        from common.safe_io import atomic_write_json
+        self.configure()
+        data = self.store.read_strict(self.store.points_path)
+        for pair in ([1, 1001], [False, 50], [], None):
+            data["simulation_park"] = {"enabled": True, "positions": pair}
+            atomic_write_json(self.store.points_path, data)
+            with self.assertRaises(ValueError):
+                self.run_cycle()
+            self.assertEqual(self.events, [])
 
     def test_single_channel_debug_uses_only_selected_point(self):
         self.configure()
@@ -185,6 +694,8 @@ class AutomaticMotionTests(unittest.TestCase):
 
     def test_camera_failure_aborts_before_next_position(self):
         self.configure()
+        self.store.save_park_point([-700, 800], True)
+        self.store.enable_park(True, True)
         def capture(role, **kwargs):
             if len([e for e in self.events if e[0] == "capture"]) == 1:
                 raise TimeoutError("camera timeout")
@@ -257,14 +768,14 @@ class AutomaticMotionTests(unittest.TestCase):
         self.assertTrue(self.motion.drives)
         self.runtime._tower_light_controller.show_ok.assert_not_called()
 
-    def test_real_mode_requires_io_and_both_safety_inputs(self):
+    def test_real_mode_requires_io_and_clear_curtain_even_when_reset_is_pressed(self):
         self.configure("servo")
         result = self.run_cycle()
         self.assertEqual(result.final_result, "NG")
         self.assertEqual(self.events, [])
         io = SimpleNamespace(is_open=True, board=Mock())
         self.runtime._io_controller = io
-        for word in (0, 1 << 5, 1 << 6):
+        for word in (0, 1 << 5):
             io.board.read_di_word.return_value = word
             result = self.run_cycle()
             self.assertEqual(result.final_result, "NG")
@@ -273,12 +784,12 @@ class AutomaticMotionTests(unittest.TestCase):
     def test_safety_dropout_during_inspection_is_latched_after_recovery(self):
         self.configure("servo")
         io = SimpleNamespace(is_open=True, board=Mock())
-        io.board.read_di_word.return_value = (1 << 5) | (1 << 6)
+        io.board.read_di_word.return_value = 1 << 6
         self.runtime._io_controller = io
         def inspect(role, frame, **kwargs):
-            io.board.read_di_word.return_value = 1 << 5
+            io.board.read_di_word.return_value = 0
             self.assertTrue(self.motion.cancel.wait(2), "safety monitor did not detect dropout")
-            io.board.read_di_word.return_value = (1 << 5) | (1 << 6)
+            io.board.read_di_word.return_value = 1 << 6
             return self.inspect(role, frame, **kwargs)
         self.runtime._inspect_frame.side_effect = inspect
         result = self.run_cycle()

@@ -148,6 +148,47 @@ class LocalizationGroupsMainIntegrationTests(unittest.TestCase):
         self.assertEqual(demo_recipe_path.read_bytes(), demo_before)
         self.assertFalse(Path(self.paths.model_path).exists(), "opening the editor must not build or replace the model")
 
+    def test_gradient_menu_keeps_separate_model_and_selects_it_for_the_saved_camera(self):
+        window = shell.MainWindow.__new__(shell.MainWindow)
+        QtWidgets.QMainWindow.__init__(window)
+        self.addCleanup(window.deleteLater)
+        window.tool_page = self.page
+        window.runtime_page = Mock()
+        window._runtime_capture_policy = "all"
+        window._build_menu_bar()
+        refs = window._shell_i18n_refs
+        action = refs["actions"]["gradient_tool"]
+        self.assertIn(action, refs["menus"]["positioning"].actions())
+
+        original = Path(self.paths.recipe_path).read_bytes()
+        self.open_formal_editor()
+        action.trigger()
+        self.app.processEvents()
+        dialog = self.page._template_editor_dialog
+        self.assertEqual(dialog.method, "shape_gradient")
+        self.assertEqual(dialog.tabs.count(), 4)
+        self.assertFalse(dialog._localization_groups)
+        self.assertEqual(self.page.loc_method_for_role("cam1"), "shape")
+
+        dialog.create_canvas.set_roi_rect((60, 50, 96, 88))
+        dialog._build_and_save()
+        for _ in range(500):
+            if dialog._build_thread is None:
+                break
+            QtTest.QTest.qWait(10)
+        self.assertIsNone(dialog._build_thread)
+        self.assertTrue(Path(dialog.paths.model_path).is_file())
+        self.assertEqual(self.session.load_session().loc_methods["cam1"], "shape_gradient")
+        self.assertEqual(self.context.loc_method_for_role("cam1"), "shape_gradient")
+        self.assertEqual(self.context._ensure_recipe_loaded("cam1").backend, "gradient")
+        self.assertEqual(self.page.shape_model_path_for_role("cam1"), dialog.paths.model_path)
+        self.assertEqual(self.page.loc_method_for_role("cam2"), "shape")
+        self.assertEqual(Path(self.paths.recipe_path).read_bytes(), original)
+        self.assertFalse(Path(self.paths.model_path).exists())
+        self.page._on_loc_method_changed("shape")
+        self.assertEqual(self.page.shape_model_path_for_role("cam1"), self.paths.model_path)
+        self.assertEqual(self.page.shape_recipe_for_role("cam1").backend, self.legacy_recipe.backend)
+
     def test_group_save_reloads_live_context_and_failure_cannot_reach_inference(self):
         self.assertEqual(self.context._ensure_recipe_loaded("cam1").localization_groups, [])
         dialog = self.open_formal_editor()
@@ -200,7 +241,8 @@ class LocalizationGroupsMainIntegrationTests(unittest.TestCase):
         regions_before = copy.deepcopy(dialog._reference_regions)
         file_before = Path(self.paths.recipe_path).read_bytes()
         chinese_button = dialog.btn_add_group.text()
-        host = SimpleNamespace(tool_page=self.page, runtime_page=SimpleNamespace(retranslate_ui=Mock()),
+        host = SimpleNamespace(tool_page=self.page, motion_bar=SimpleNamespace(render=Mock()),
+                               runtime_page=SimpleNamespace(retranslate_ui=Mock()),
                                _sync_permission_ui=Mock())
         host.retranslate_ui = lambda: shell.MainWindow.retranslate_ui(host)
         with patch.object(shell, "_retranslate_shell_chrome"), patch.object(
