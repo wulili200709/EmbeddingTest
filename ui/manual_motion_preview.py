@@ -6,6 +6,7 @@ from time import monotonic
 from PySide6 import QtCore, QtGui, QtWidgets
 
 from application.runtime.manual_preview import ManualPreview
+from infrastructure.camera_settings_store import CameraSettingsStore
 from ui.debug.tool_page.debug_camera_runtime import MAX_PENDING_SAVES, preview_service
 from ui.runtime.runtime_mode_pyside6 import RuntimeImageView
 
@@ -145,7 +146,8 @@ class MotionPreviewPane(QtWidgets.QGroupBox):
         error = ""
         try:
             self.session.attach_camera(role, *future.result())
-            self.owner.runtime_page.set_camera_serial(role, serial)
+            if CameraSettingsStore().device_bindings() is None:
+                self.owner.runtime_page.set_camera_serial(role, serial)
         except Exception as exc:
             error = str(exc) or "未知错误"
         self.session.refresh_cameras()

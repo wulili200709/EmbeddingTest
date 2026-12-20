@@ -3,6 +3,8 @@ from PySide6 import QtCore, QtGui, QtSvg
 
 
 _DRAWINGS = {
+    "io_test": '<path d="M2 12h4V5h5v14h5v-7h6"/><path d="M17 3l5 3-5 3z"/>',
+    "inspection_workflow": '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M6 9v6a3 3 0 0 0 3 3h6M12 15l3 3-3 3M13 6h8M13 10h5"/>',
     "manual_motion": '<path d="M4 20V4m0 0-3 3m3-3 3 3M4 20h16m0 0-3-3m3 3-3 3M9 15l8-8"/><rect x="10" y="10" width="4" height="4"/>',
     # Menu bar
     "file": '<path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h6"/>',

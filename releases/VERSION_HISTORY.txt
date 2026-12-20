@@ -1,5 +1,784 @@
 ﻿LC System - 自动版本记录
 
+LC System V3.1.0  2026-12-17T15:20:52+08:00
+构建编号: 20261217T072005493517Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+  - 连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。
+  - 普通工位可选择触发输入，普通与双轴流程可按映射名称等待或判断输入、控制输出和脉冲，提供点位表、I/O 示例及超时和分支预演。
+  - 双轴检测中未找到模板时仅将当前点判为 NG，继续检测其余点，按产品设置返回避让点后汇总结果，设备异常仍会中止本轮。
+  - 可用 YAML 设置亮灯时长、间隔、等待输入和条件分支，支持模拟或确认后实机运行一次、查看日志和中途停止，无需拍照或移动双轴。
+  - 检测流程窗口可将试灯 YAML 启用到产品，在运行界面由脚踏等输入逐次触发，显示点位和执行日志，支持中途停止，无需相机或轴定位。
+  - 信号别名和输出动作可填写 DO0 至 DO15，按本机映射核对用途和有效电平，独立测试可在空闲时试三色灯，产品流程仍保护系统输出。
+  - 在实体双轴运行页右上角核对并清除轴报警，单独确认后返回当前产品已示教的避让点，回位完成后等待重新触发检测。
+  - 运行页将当前产品名作为订单号显示在锁定状态旁，切换产品时同步更新，长名称悬停可看全名，纯 I/O 运行页也标明订单号。
+  - 限制调试页长路径和运行状态文字对窗口宽度的影响，窄屏下保留右侧检测项、统计及顶部双轴操作按钮，长文字可悬停查看。
+  - 启用避让点时，双轴运动期间清除上一件判定并提示禁止取料，全部点位合格但回位时安全输入中断则单独记录中断，不计合格或不良，已检出的 NG 仍保留锁定。
+  - 三色灯序设置显示当前产品实际蜂鸣时长和来源，可优先使用本机时长覆盖产品 YAML，新检测示例默认跟随设备，回蓝不再提前结束蜂鸣。
+  - 取消本机蜂鸣优先，绿灯、红灯和蜂鸣器各自显示生效时长及来源，产品指定的数值只读并可直接跳到 YAML 修改，跟随设备的项目仍在本机编辑。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime/status_bus.py
+   M build_py312.ps1
+   M common/localization_methods.py
+   M devices/tower_light_controller.py
+   M docs/dual_axis_io.md
+   M infrastructure/camera_settings_store.py
+   M ncc/locator.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M shape/core/roi_follow.py
+   M shape/gradient_detector.py
+   M tests/test_automatic_motion.py
+   M tests/test_foot_pedal_trigger.py
+   M tests/test_io_panel_lamps.py
+   M tests/test_motion_bar.py
+   M tests/test_shape_gradient_tool.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/lens_correction_flow.py
+   M ui/debug/tool_page/page.py
+   M ui/i18n.py
+   M ui/manual_motion_preview.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shell/chrome.py
+   M ui/shell/dialogs.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/motion_bar.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/axis_recovery.py
+  ?? application/runtime/io_test.py
+  ?? application/runtime/product_io.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/examples/
+  ?? docs/images/
+  ?? docs/独立IO测试流程.md
+  ?? releases/builds/3.1.0/
+  ?? releases/notes/3.1.0.json
+  ?? run_io_test_demo.bat
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? services/io_test.py
+  ?? services/workflow_io.py
+  ?? tests/test_axis_recovery.py
+  ?? tests/test_buzzer_timing.py
+  ?? tests/test_device_camera_bindings.py
+  ?? tests/test_inspection_workflow.py
+  ?? tests/test_io_test_dialog.py
+  ?? tests/test_product_io.py
+  ?? tests/test_runtime_order_number.py
+  ?? tests/test_runtime_park_display.py
+  ?? ui/axis_recovery_dialog.py
+  ?? ui/io_test_dialog.py
+  ?? ui/shell/product_io_page.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: 0156d4f753389d4c0d7aea6250372e3441725b0bc78f6456d5a7372b847a1d26
+
+LC System V3.1.0  2026-12-17T15:01:14+08:00
+构建编号: 20261217T070032880300Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+  - 连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。
+  - 普通工位可选择触发输入，普通与双轴流程可按映射名称等待或判断输入、控制输出和脉冲，提供点位表、I/O 示例及超时和分支预演。
+  - 双轴检测中未找到模板时仅将当前点判为 NG，继续检测其余点，按产品设置返回避让点后汇总结果，设备异常仍会中止本轮。
+  - 可用 YAML 设置亮灯时长、间隔、等待输入和条件分支，支持模拟或确认后实机运行一次、查看日志和中途停止，无需拍照或移动双轴。
+  - 检测流程窗口可将试灯 YAML 启用到产品，在运行界面由脚踏等输入逐次触发，显示点位和执行日志，支持中途停止，无需相机或轴定位。
+  - 信号别名和输出动作可填写 DO0 至 DO15，按本机映射核对用途和有效电平，独立测试可在空闲时试三色灯，产品流程仍保护系统输出。
+  - 在实体双轴运行页右上角核对并清除轴报警，单独确认后返回当前产品已示教的避让点，回位完成后等待重新触发检测。
+  - 运行页将当前产品名作为订单号显示在锁定状态旁，切换产品时同步更新，长名称悬停可看全名，纯 I/O 运行页也标明订单号。
+  - 限制调试页长路径和运行状态文字对窗口宽度的影响，窄屏下保留右侧检测项、统计及顶部双轴操作按钮，长文字可悬停查看。
+  - 启用避让点时，双轴运动期间清除上一件判定并提示禁止取料，全部点位合格但回位时安全输入中断则单独记录中断，不计合格或不良，已检出的 NG 仍保留锁定。
+  - 三色灯序设置显示当前产品实际蜂鸣时长和来源，可优先使用本机时长覆盖产品 YAML，新检测示例默认跟随设备，回蓝不再提前结束蜂鸣。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime/status_bus.py
+   M build_py312.ps1
+   M common/localization_methods.py
+   M devices/tower_light_controller.py
+   M docs/dual_axis_io.md
+   M infrastructure/camera_settings_store.py
+   M ncc/locator.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M shape/core/roi_follow.py
+   M shape/gradient_detector.py
+   M tests/test_automatic_motion.py
+   M tests/test_foot_pedal_trigger.py
+   M tests/test_io_panel_lamps.py
+   M tests/test_motion_bar.py
+   M tests/test_shape_gradient_tool.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/lens_correction_flow.py
+   M ui/debug/tool_page/page.py
+   M ui/i18n.py
+   M ui/manual_motion_preview.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shell/chrome.py
+   M ui/shell/dialogs.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/motion_bar.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/axis_recovery.py
+  ?? application/runtime/io_test.py
+  ?? application/runtime/product_io.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/examples/
+  ?? docs/images/
+  ?? docs/独立IO测试流程.md
+  ?? releases/builds/3.1.0/
+  ?? releases/notes/3.1.0.json
+  ?? run_io_test_demo.bat
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? services/io_test.py
+  ?? services/workflow_io.py
+  ?? tests/test_axis_recovery.py
+  ?? tests/test_device_camera_bindings.py
+  ?? tests/test_inspection_workflow.py
+  ?? tests/test_io_test_dialog.py
+  ?? tests/test_product_io.py
+  ?? tests/test_runtime_order_number.py
+  ?? tests/test_runtime_park_display.py
+  ?? ui/axis_recovery_dialog.py
+  ?? ui/io_test_dialog.py
+  ?? ui/shell/product_io_page.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: fc2f36767a24ff562b382341b1dd3b78069dcd050f6f5c75e0984bb0b2c361d5
+
+LC System V3.1.0  2026-12-17T14:46:35+08:00
+构建编号: 20261217T064548032419Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+  - 连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。
+  - 普通工位可选择触发输入，普通与双轴流程可按映射名称等待或判断输入、控制输出和脉冲，提供点位表、I/O 示例及超时和分支预演。
+  - 双轴检测中未找到模板时仅将当前点判为 NG，继续检测其余点，按产品设置返回避让点后汇总结果，设备异常仍会中止本轮。
+  - 可用 YAML 设置亮灯时长、间隔、等待输入和条件分支，支持模拟或确认后实机运行一次、查看日志和中途停止，无需拍照或移动双轴。
+  - 检测流程窗口可将试灯 YAML 启用到产品，在运行界面由脚踏等输入逐次触发，显示点位和执行日志，支持中途停止，无需相机或轴定位。
+  - 信号别名和输出动作可填写 DO0 至 DO15，按本机映射核对用途和有效电平，独立测试可在空闲时试三色灯，产品流程仍保护系统输出。
+  - 在实体双轴运行页右上角核对并清除轴报警，单独确认后返回当前产品已示教的避让点，回位完成后等待重新触发检测。
+  - 运行页将当前产品名作为订单号显示在锁定状态旁，切换产品时同步更新，长名称悬停可看全名，纯 I/O 运行页也标明订单号。
+  - 限制调试页长路径和运行状态文字对窗口宽度的影响，窄屏下保留右侧检测项、统计及顶部双轴操作按钮，长文字可悬停查看。
+  - 启用避让点时，双轴运动期间清除上一件判定并提示禁止取料，全部点位合格但回位时安全输入中断则单独记录中断，不计合格或不良，已检出的 NG 仍保留锁定。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime/status_bus.py
+   M build_py312.ps1
+   M common/localization_methods.py
+   M devices/tower_light_controller.py
+   M docs/dual_axis_io.md
+   M infrastructure/camera_settings_store.py
+   M ncc/locator.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M shape/core/roi_follow.py
+   M shape/gradient_detector.py
+   M tests/test_automatic_motion.py
+   M tests/test_foot_pedal_trigger.py
+   M tests/test_io_panel_lamps.py
+   M tests/test_motion_bar.py
+   M tests/test_shape_gradient_tool.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/lens_correction_flow.py
+   M ui/debug/tool_page/page.py
+   M ui/i18n.py
+   M ui/manual_motion_preview.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shell/chrome.py
+   M ui/shell/dialogs.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/motion_bar.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/axis_recovery.py
+  ?? application/runtime/io_test.py
+  ?? application/runtime/product_io.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/examples/
+  ?? docs/images/
+  ?? docs/独立IO测试流程.md
+  ?? releases/builds/3.1.0/
+  ?? releases/notes/3.1.0.json
+  ?? run_io_test_demo.bat
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? services/io_test.py
+  ?? services/workflow_io.py
+  ?? tests/test_axis_recovery.py
+  ?? tests/test_device_camera_bindings.py
+  ?? tests/test_inspection_workflow.py
+  ?? tests/test_io_test_dialog.py
+  ?? tests/test_product_io.py
+  ?? tests/test_runtime_order_number.py
+  ?? ui/axis_recovery_dialog.py
+  ?? ui/io_test_dialog.py
+  ?? ui/shell/product_io_page.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: 87980b8b09e27d622c407561b762745073f663ceac045f3b2b266de2766c246d
+
+LC System V3.1.0  2026-12-17T14:23:53+08:00
+构建编号: 20261217T061344436548Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+  - 连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。
+  - 普通工位可选择触发输入，普通与双轴流程可按映射名称等待或判断输入、控制输出和脉冲，提供点位表、I/O 示例及超时和分支预演。
+  - 双轴检测中未找到模板时仅将当前点判为 NG，继续检测其余点，按产品设置返回避让点后汇总结果，设备异常仍会中止本轮。
+  - 可用 YAML 设置亮灯时长、间隔、等待输入和条件分支，支持模拟或确认后实机运行一次、查看日志和中途停止，无需拍照或移动双轴。
+  - 检测流程窗口可将试灯 YAML 启用到产品，在运行界面由脚踏等输入逐次触发，显示点位和执行日志，支持中途停止，无需相机或轴定位。
+  - 信号别名和输出动作可填写 DO0 至 DO15，按本机映射核对用途和有效电平，独立测试可在空闲时试三色灯，产品流程仍保护系统输出。
+  - 在实体双轴运行页右上角核对并清除轴报警，单独确认后返回当前产品已示教的避让点，回位完成后等待重新触发检测。
+  - 运行页将当前产品名作为订单号显示在锁定状态旁，切换产品时同步更新，长名称悬停可看全名，纯 I/O 运行页也标明订单号。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M build_py312.ps1
+   M common/localization_methods.py
+   M devices/tower_light_controller.py
+   M infrastructure/camera_settings_store.py
+   M ncc/locator.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M shape/core/roi_follow.py
+   M shape/gradient_detector.py
+   M tests/test_automatic_motion.py
+   M tests/test_foot_pedal_trigger.py
+   M tests/test_io_panel_lamps.py
+   M tests/test_motion_bar.py
+   M tests/test_shape_gradient_tool.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/lens_correction_flow.py
+   M ui/debug/tool_page/page.py
+   M ui/i18n.py
+   M ui/manual_motion_preview.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shell/chrome.py
+   M ui/shell/dialogs.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/motion_bar.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/axis_recovery.py
+  ?? application/runtime/io_test.py
+  ?? application/runtime/product_io.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/examples/
+  ?? docs/images/
+  ?? docs/独立IO测试流程.md
+  ?? releases/builds/3.1.0/
+  ?? releases/notes/3.1.0.json
+  ?? run_io_test_demo.bat
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? services/io_test.py
+  ?? services/workflow_io.py
+  ?? tests/test_axis_recovery.py
+  ?? tests/test_device_camera_bindings.py
+  ?? tests/test_inspection_workflow.py
+  ?? tests/test_io_test_dialog.py
+  ?? tests/test_product_io.py
+  ?? tests/test_runtime_order_number.py
+  ?? ui/axis_recovery_dialog.py
+  ?? ui/io_test_dialog.py
+  ?? ui/shell/product_io_page.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: 78d8768182f63da72ab7ac15f90325c81bb690b9748c5ba42976c2e51a1191f1
+
+LC System V3.1.0  2026-12-17T12:47:09+08:00
+构建编号: 20261217T044540004635Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+  - 连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。
+  - 普通工位可选择触发输入，普通与双轴流程可按映射名称等待或判断输入、控制输出和脉冲，提供点位表、I/O 示例及超时和分支预演。
+  - 双轴检测中未找到模板时仅将当前点判为 NG，继续检测其余点，按产品设置返回避让点后汇总结果，设备异常仍会中止本轮。
+  - 可用 YAML 设置亮灯时长、间隔、等待输入和条件分支，支持模拟或确认后实机运行一次、查看日志和中途停止，无需拍照或移动双轴。
+  - 检测流程窗口可将试灯 YAML 启用到产品，在运行界面由脚踏等输入逐次触发，显示点位和执行日志，支持中途停止，无需相机或轴定位。
+  - 信号别名和输出动作可填写 DO0 至 DO15，按本机映射核对用途和有效电平，独立测试可在空闲时试三色灯，产品流程仍保护系统输出。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M build_py312.ps1
+   M common/localization_methods.py
+   M devices/tower_light_controller.py
+   M infrastructure/camera_settings_store.py
+   M ncc/locator.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M shape/core/roi_follow.py
+   M shape/gradient_detector.py
+   M tests/test_automatic_motion.py
+   M tests/test_foot_pedal_trigger.py
+   M tests/test_io_panel_lamps.py
+   M tests/test_shape_gradient_tool.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/lens_correction_flow.py
+   M ui/debug/tool_page/page.py
+   M ui/i18n.py
+   M ui/manual_motion_preview.py
+   M ui/shell/chrome.py
+   M ui/shell/dialogs.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/io_test.py
+  ?? application/runtime/product_io.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/examples/
+  ?? docs/images/
+  ?? docs/独立IO测试流程.md
+  ?? releases/builds/3.1.0/
+  ?? releases/notes/3.1.0.json
+  ?? run_io_test_demo.bat
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? services/io_test.py
+  ?? services/workflow_io.py
+  ?? tests/test_device_camera_bindings.py
+  ?? tests/test_inspection_workflow.py
+  ?? tests/test_io_test_dialog.py
+  ?? tests/test_product_io.py
+  ?? ui/io_test_dialog.py
+  ?? ui/shell/product_io_page.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: 359a5b3fb643e8769e0b6d3f145805b699929ddd4bcb3d9ecf70e3f4cf5c5ceb
+
+LC System V3.1.0  2026-12-17T12:31:35+08:00
+构建编号: 20261217T043009964928Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+  - 连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。
+  - 普通工位可选择触发输入，普通与双轴流程可按映射名称等待或判断输入、控制输出和脉冲，提供点位表、I/O 示例及超时和分支预演。
+  - 双轴检测中未找到模板时仅将当前点判为 NG，继续检测其余点，按产品设置返回避让点后汇总结果，设备异常仍会中止本轮。
+  - 可用 YAML 设置亮灯时长、间隔、等待输入和条件分支，支持模拟或确认后实机运行一次、查看日志和中途停止，无需拍照或移动双轴。
+  - 检测流程窗口可将试灯 YAML 启用到产品，在运行界面由脚踏等输入逐次触发，显示点位和执行日志，支持中途停止，无需相机或轴定位。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M build_py312.ps1
+   M common/localization_methods.py
+   M devices/tower_light_controller.py
+   M infrastructure/camera_settings_store.py
+   M ncc/locator.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M shape/core/roi_follow.py
+   M shape/gradient_detector.py
+   M tests/test_automatic_motion.py
+   M tests/test_foot_pedal_trigger.py
+   M tests/test_io_panel_lamps.py
+   M tests/test_shape_gradient_tool.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/lens_correction_flow.py
+   M ui/debug/tool_page/page.py
+   M ui/i18n.py
+   M ui/manual_motion_preview.py
+   M ui/shell/chrome.py
+   M ui/shell/dialogs.py
+   M ui/shell/layout.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/io_test.py
+  ?? application/runtime/product_io.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/examples/
+  ?? docs/images/
+  ?? docs/独立IO测试流程.md
+  ?? releases/builds/3.1.0/
+  ?? releases/notes/3.1.0.json
+  ?? run_io_test_demo.bat
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? services/io_test.py
+  ?? services/workflow_io.py
+  ?? tests/test_device_camera_bindings.py
+  ?? tests/test_inspection_workflow.py
+  ?? tests/test_io_test_dialog.py
+  ?? tests/test_product_io.py
+  ?? ui/io_test_dialog.py
+  ?? ui/shell/product_io_page.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: 4b8baef48c408f1cfe24f3a1348e6095cd1f4e60bf883fc590c1b666a0e5a878
+
+LC System V3.1.0  2026-12-17T09:21:33+08:00
+构建编号: 20261217T012044681190Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+  - 连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。
+  - 普通工位可选择触发输入，普通与双轴流程可按映射名称等待或判断输入、控制输出和脉冲，提供点位表、I/O 示例及超时和分支预演。
+  - 双轴检测中未找到模板时仅将当前点判为 NG，继续检测其余点，按产品设置返回避让点后汇总结果，设备异常仍会中止本轮。
+  - 可用 YAML 设置亮灯时长、间隔、等待输入和条件分支，支持模拟或确认后实机运行一次、查看日志和中途停止，无需拍照或移动双轴。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M build_py312.ps1
+   M common/localization_methods.py
+   M devices/tower_light_controller.py
+   M infrastructure/camera_settings_store.py
+   M ncc/locator.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M shape/core/roi_follow.py
+   M shape/gradient_detector.py
+   M tests/test_automatic_motion.py
+   M tests/test_foot_pedal_trigger.py
+   M tests/test_io_panel_lamps.py
+   M tests/test_shape_gradient_tool.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/io_debug_view.py
+   M ui/debug/tool_page/lens_correction_flow.py
+   M ui/debug/tool_page/page.py
+   M ui/i18n.py
+   M ui/manual_motion_preview.py
+   M ui/shell/chrome.py
+   M ui/shell/dialogs.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/io_test.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/images/
+  ?? docs/独立IO测试流程.md
+  ?? releases/builds/3.1.0/
+  ?? releases/notes/3.1.0.json
+  ?? run_io_test_demo.bat
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? services/io_test.py
+  ?? services/workflow_io.py
+  ?? tests/test_device_camera_bindings.py
+  ?? tests/test_inspection_workflow.py
+  ?? tests/test_io_test_dialog.py
+  ?? ui/io_test_dialog.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: 8d276018d815a723d1cf6a98383e9cbd380ffb1f145395e31340615cffb6c63c
+
+LC System V3.1.0  2026-12-16T17:35:20+08:00
+构建编号: 20261216T093412903475Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+  - 连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。
+  - 普通工位可选择触发输入，普通与双轴流程可按映射名称等待或判断输入、控制输出和脉冲，提供点位表、I/O 示例及超时和分支预演。
+  - 双轴检测中未找到模板时仅将当前点判为 NG，继续检测其余点，按产品设置返回避让点后汇总结果，设备异常仍会中止本轮。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M build_py312.ps1
+   M common/localization_methods.py
+   M devices/tower_light_controller.py
+   M infrastructure/camera_settings_store.py
+   M ncc/locator.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M shape/core/roi_follow.py
+   M shape/gradient_detector.py
+   M tests/test_automatic_motion.py
+   M tests/test_foot_pedal_trigger.py
+   M tests/test_io_panel_lamps.py
+   M tests/test_shape_gradient_tool.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/lens_correction_flow.py
+   M ui/i18n.py
+   M ui/manual_motion_preview.py
+   M ui/shell/chrome.py
+   M ui/shell/dialogs.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/images/
+  ?? releases/builds/3.1.0/
+  ?? releases/notes/3.1.0.json
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? services/workflow_io.py
+  ?? tests/test_device_camera_bindings.py
+  ?? tests/test_inspection_workflow.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: e609372f88c6a5eb8fc9dd297639841f3b1e4bbc2ea07582ce0d3029ba41796d
+
+LC System V3.1.0  2026-12-16T16:57:31+08:00
+构建编号: 20261216T085643062236Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+  - 连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。
+  - 普通工位可选择触发输入，普通与双轴流程可按映射名称等待或判断输入、控制输出和脉冲，提供点位表、I/O 示例及超时和分支预演。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M build_py312.ps1
+   M devices/tower_light_controller.py
+   M infrastructure/camera_settings_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M tests/test_automatic_motion.py
+   M tests/test_foot_pedal_trigger.py
+   M tests/test_io_panel_lamps.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/lens_correction_flow.py
+   M ui/i18n.py
+   M ui/manual_motion_preview.py
+   M ui/shell/chrome.py
+   M ui/shell/dialogs.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/images/
+  ?? releases/builds/3.1.0/
+  ?? releases/notes/3.1.0.json
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? services/workflow_io.py
+  ?? tests/test_device_camera_bindings.py
+  ?? tests/test_inspection_workflow.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: 4f18765af88cb4e97d3c8ac24bf6bb0cd181e96942b67f6053fedae5e131a0e7
+
+LC System V3.1.0  2026-12-16T11:30:06+08:00
+构建编号: 20261216T032915897133Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+  - 连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/motion.py
+   M build_py312.ps1
+   M devices/tower_light_controller.py
+   M infrastructure/camera_settings_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M tests/test_automatic_motion.py
+   M tests/test_io_panel_lamps.py
+   M ui/debug/tool_page/camera_debug.py
+   M ui/debug/tool_page/debug_camera_flow.py
+   M ui/debug/tool_page/lens_correction_flow.py
+   M ui/i18n.py
+   M ui/manual_motion_preview.py
+   M ui/shell/chrome.py
+   M ui/shell/dialogs.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/images/
+  ?? releases/builds/3.1.0/
+  ?? releases/notes/3.1.0.json
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? tests/test_device_camera_bindings.py
+  ?? tests/test_inspection_workflow.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: 8c2e1422672b277344671e1fe59296c539e5c41c7e035f275f4ea92717f0c9cd
+
+LC System V3.1.0  2026-12-16T10:59:30+08:00
+构建编号: 20261216T024238131688Z_full
+代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5
+  - 支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/motion.py
+   M devices/tower_light_controller.py
+   M releases/notes/3.0.9.json
+   M requirements.txt
+   M services/automatic_motion.py
+   M services/inspection_runtime.py
+   M services/inspection_scheduler.py
+   M services/run_state.py
+   M tests/test_automatic_motion.py
+   M tests/test_io_panel_lamps.py
+   M ui/i18n.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/shell/support.py
+   M ui/tool_icons.py
+  ?? application/runtime/workflow.py
+  ?? config/defaults/workflows/
+  ?? docs/YAML检测流程试用说明.md
+  ?? docs/YAML设备配置与统一控制架构评估.md
+  ?? docs/images/
+  ?? releases/notes/3.1.0.json
+  ?? run_workflow_demo.bat
+  ?? services/inspection_workflow.py
+  ?? tests/test_inspection_workflow.py
+  ?? ui/workflow_dialog.py
+EXE SHA-256: 7352c81e643f360ddf6ecb78704678c2f67c925d52563d522168cef9f9c2a75b
+
 LC System V3.0.9  2026-12-15T17:29:35+08:00
 构建编号: 20261215T092757318839Z_full
 代码提交: d84c1570f484a8f7f5a8490aab54acbaad9d0133

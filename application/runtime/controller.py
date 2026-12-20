@@ -12,7 +12,9 @@ from PySide6 import QtCore
 
 from common.camera_roles import CAMERA_ROLES, camera_index_for_role
 from . import bindings
+from . import product_io
 from .motion import request_motion_stop, try_motion_trigger
+from .workflow import cycle_io, resolve_workflow
 from .capture_channels import (
     enabled_single_multi_light_channels,
     is_single_multi_light_mode,
@@ -147,13 +149,16 @@ class _UiOnlyTowerLightController:
     def enter_waiting(self) -> None:
         self.state = "waiting"
 
-    def enter_inspecting(self) -> None:
+    def all_off(self) -> None:
+        self.state = "off"
+
+    def enter_inspecting(self, *, positioned: bool = False) -> None:
         self.state = "inspecting"
 
-    def show_ok(self) -> None:
+    def show_ok(self, *, flash_ms=None) -> None:
         self.state = "ok"
 
-    def show_ng(self) -> None:
+    def show_ng(self, *, flash_ms=None, buzzer_ms=None) -> None:
         self.state = "ng"
 
 
@@ -238,6 +243,8 @@ class RuntimeController(QtCore.QObject):
     axisInputsChanged = QtCore.Signal()
     _panelStart = QtCore.Signal(object)
     _footSwitchPressed = QtCore.Signal()
+    _workflowEdge = QtCore.Signal(object, object)
+    productIOChanged = QtCore.Signal(object, str, str, str)
     _ngBoxEvent = QtCore.Signal(object)
     _triggerTaskFinished = QtCore.Signal(object, str)
 
@@ -263,10 +270,13 @@ class RuntimeController(QtCore.QObject):
         self._axis_runtime_workspace = False
         self._panel_cycle = None
         self._manual_motion_active = False
+        self._io_test = None
+        self._product_io = None
         self._panelStart.connect(self._accept_panel_start, QtCore.Qt.QueuedConnection)
         self._ng_lock_requested = bool(lock_on_ng)
         self._lock_on_ng = self._ng_lock_requested
         self._footSwitchPressed.connect(self.trigger, QtCore.Qt.QueuedConnection)
+        self._workflowEdge.connect(self._on_workflow_edge, QtCore.Qt.QueuedConnection)
         self._ngBoxEvent.connect(self._on_ng_box_event, QtCore.Qt.QueuedConnection)
 
         self._frame_lock = threading.RLock()
@@ -448,6 +458,13 @@ class RuntimeController(QtCore.QObject):
             self.logAppended.emit(f"[runtime] {description} failed: {exc}")
             self.errorOccurred.emit(str(exc))
         finally:
+            # An aborted trigger may never reach the normal result-light call.
+            tower = getattr(self, "_tower_light_controller", None)
+            if getattr(tower, "state", "") == "inspecting" and self.io_profile == "legacy":
+                try:
+                    tower.all_off()
+                except Exception as exc:
+                    self.logAppended.emit(f"[运行] 停止检测指示灯失败：{exc}")
             self._set_busy(False)
 
     def wait_for_trigger_task(self) -> None:
@@ -464,6 +481,7 @@ class RuntimeController(QtCore.QObject):
         self._complete_trigger_task(future, description)
 
     def shutdown_trigger_worker(self, *, wait: bool = True) -> None:
+        product_io.disarm(self)
         request_motion_stop(self)
         with self._trigger_lock:
             self._accept_trigger_jobs = False
@@ -515,6 +533,17 @@ class RuntimeController(QtCore.QObject):
             self._update_status("\u5854\u706f\u65f6\u5e8f\u53c2\u6570\u5df2\u66f4\u65b0")
             return
 
+        tower = self._tower_light_controller
+        if TowerLightController is not None and isinstance(tower, TowerLightController) and tower.io is self._io_controller:
+            tower.update_timing(
+                ok_flash_ms=normalized["ok_flash_ms"],
+                ng_flash_ms=normalized["ng_flash_ms"],
+                ng_buzzer_ms=normalized["ng_buzzer_ms"],
+                idle_blue_delay_s=0 if self.io_profile == "axis" else normalized["idle_blue_delay_ms"] / 1000.0,
+            )
+            self._update_status("三色灯时序参数已更新")
+            return
+
         previous_state = str(getattr(self._tower_light_controller, "state", "waiting") or "waiting")
         try:
             if hasattr(self._tower_light_controller, "close"):
@@ -530,6 +559,7 @@ class RuntimeController(QtCore.QObject):
                 ok_flash_ms=normalized["ok_flash_ms"],
                 ng_flash_ms=normalized["ng_flash_ms"],
                 ng_buzzer_ms=normalized["ng_buzzer_ms"],
+                blink_while_inspecting=self.io_profile == "legacy",
                 idle_blue_delay_s=0 if self.io_profile == "axis" else float(normalized["idle_blue_delay_ms"]) / 1000.0,
             )
 
@@ -597,6 +627,9 @@ class RuntimeController(QtCore.QObject):
 
     def connect_cameras(self, bindings_obj) -> None:
         """解析绑定关系并连接相机。"""
+        if getattr(self, "_product_io", None) is not None:
+            self.statusMessageChanged.emit("请先停止纯 I/O 监听")
+            return
         self._sync_camera_settings_store_path()
         raw_bindings = dict(bindings_obj or {})
         bindings = {
@@ -685,6 +718,7 @@ class RuntimeController(QtCore.QObject):
 
     def disconnect(self, *, silent: bool = False, close_io: bool = True) -> None:
         """断开所有相机并释放运行链路资源。"""
+        product_io.disarm(self)
         if getattr(self, "_axis_panel", None):
             self._axis_panel.stop()
         request_motion_stop(self)
@@ -785,6 +819,8 @@ class RuntimeController(QtCore.QObject):
 
     def set_axis_runtime_workspace(self, active):
         self._axis_runtime_workspace = bool(active)
+        if not active:
+            product_io.disarm(self)
         if not active and self._axis_panel is not None:
             self._axis_panel.cancel_single_request()
 
@@ -794,6 +830,9 @@ class RuntimeController(QtCore.QObject):
             self._axis_panel.accept(token)
 
     def trigger_camera(self, cam_index: int) -> None:
+        if self._product_io is not None or self._pure_io_selected():
+            self.statusMessageChanged.emit("纯 I/O 运行期间不触发相机")
+            return
         if self.io_profile != "legacy":
             self.statusMessageChanged.emit("请使用设备面板启动双轴检测")
             return
@@ -881,6 +920,9 @@ class RuntimeController(QtCore.QObject):
 
     @QtCore.Slot()
     def trigger(self) -> None:
+        if self._product_io is not None or self._pure_io_selected():
+            self.statusMessageChanged.emit("纯 I/O 流程请在运行界面使用外部输入触发")
+            return
         if self.io_profile != "legacy":
             self.statusMessageChanged.emit("请使用设备面板启动双轴检测")
             return
@@ -889,7 +931,38 @@ class RuntimeController(QtCore.QObject):
             description="foot trigger",
         )
 
-    def _run_trigger(self):
+    def _pure_io_selected(self):
+        try:
+            return product_io.selected(self) is not None
+        except (OSError, ValueError) as exc:
+            self.logAppended.emit(f"[流程] 无法读取产品流程，{exc}")
+            return True
+
+    @QtCore.Slot(object, object)
+    def _on_workflow_edge(self, poller, origin):
+        if isinstance(poller, product_io.ProductRun):
+            if self._product_io is poller:
+                panel = self._axis_panel
+                if panel:
+                    with panel.lock:
+                        poller.accept(origin)
+                else:
+                    poller.accept(origin)
+            return
+        if (self.io_profile != "legacy" or self._di_poller is not poller
+                or getattr(self, "_manual_motion_active", False)):
+            return
+        if origin[1] is None:
+            from services.inspection_workflow import active_source
+            try:
+                if origin[0] == Path(self._session.product_dir) and active_source(origin[0]) is None:
+                    self.trigger()
+            except (OSError, ValueError) as exc:
+                self.logAppended.emit(f"[流程] 触发已忽略，{exc}")
+            return
+        self._submit_trigger_task(self._run_trigger, origin, description=f"DI {origin[2]}")
+
+    def _run_trigger(self, origin=None):
         """执行脚踏触发检测流程。"""
         if self._reject_pending_ng():
             return
@@ -919,20 +992,41 @@ class RuntimeController(QtCore.QObject):
         for role in required_roles:
             self.previewCycleStarted.emit(role, trigger_id)
         axis_mode = getattr(self, "io_profile", "legacy") == "axis"
-        self._update_status("开始执行双轴检测" if axis_mode else "开始执行脚踏触发链路")
+        self._update_status("开始执行双轴检测" if axis_mode else
+                            f"开始检测，触发信号 {origin[2]}" if origin else "开始执行脚踏触发链路")
 
+        finalized = False
         try:
-            motion_handled, outcome = try_motion_trigger(self, required_roles)
-            if motion_handled:
-                pass
-            elif is_single_multi_light_mode(self):
-                outcome = self._run_single_multi_light_trigger(required_roles)
-            else:
-                outcome = self._runner.on_roles_trigger(required_roles)
+            workflow, required_roles = resolve_workflow(self, required_roles, origin)
+            options = {"workflow": workflow} if workflow else {}
+            sequence = cycle_io(self, workflow, origin)
+            if sequence:
+                options["sequence"] = sequence
+            if workflow:
+                self.logAppended.emit(f"[流程] {workflow.name}  {' → '.join(required_roles)}")
+            try:
+                motion_handled, outcome = try_motion_trigger(self, required_roles, **options)
+                if not motion_handled:
+                    if is_single_multi_light_mode(self):
+                        outcome = self._run_single_multi_light_trigger(required_roles, **options)
+                    else:
+                        outcome = self._runner.on_roles_trigger(required_roles, **options)
+                if sequence and outcome and not outcome.error_message and outcome.final_result in ("OK", "NG"):
+                    finalized = True
+                    self._finalize_trigger_outcome(outcome, release_status_before, active_roles=required_roles)
+                    sequence.after_record(workflow, outcome.final_result == "OK", self._tower_light_controller)
+            finally:
+                if sequence:
+                    sequence.close()
         except Exception as exc:
+            if finalized:
+                self._scheduler.on_error(lock_as_ng=True)
+                self._tower_light_controller.show_ng()
+                exc = RuntimeError(f"检测结果 {outcome.final_result}，记录或后续 I/O 异常，{exc}")
             self.logAppended.emit(f"[运行] 触发异常：{exc}")
             self.triggerResultReady.emit("ERROR", str(exc))
-            self._last_runtime_result = self._build_pending_runtime_result(status="PENDING")
+            if not finalized:
+                self._last_runtime_result = self._build_pending_runtime_result(status="PENDING")
             self._update_status(f"运行异常：{exc}")
             return
         if outcome is None:
@@ -952,11 +1046,12 @@ class RuntimeController(QtCore.QObject):
             self._update_status(reason or "当前状态不允许触发")
             return
 
-        self._finalize_trigger_outcome(
-            outcome,
-            release_status_before,
-            active_roles=required_roles,
-        )
+        if not finalized:
+            self._finalize_trigger_outcome(
+                outcome,
+                release_status_before,
+                active_roles=required_roles,
+            )
         return outcome
 
     @property

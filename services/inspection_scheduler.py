@@ -67,8 +67,11 @@ class InspectionScheduler:
             self.permission_manager.lock_for_ng()
             self.state_machine.transition_to(RunState.LockedByNg)
 
-    def begin_precheck(self) -> StartDecision:
-        return self.can_accept_trigger()
+    def begin_precheck(self, *, capture_order=None) -> StartDecision:
+        decision = self.can_accept_trigger()
+        if decision.allowed:
+            self.state_machine.set_capture_order(capture_order)
+        return decision
 
     def on_precheck_failed(self) -> None:
         if self.state == RunState.ReleasedPendingConsume:

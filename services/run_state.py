@@ -94,12 +94,22 @@ class RunStateMachine:
 
     def __init__(self, initial_state: RunState = RunState.WaitingTrigger) -> None:
         self._state = initial_state
+        self._capture_order = {}
+
+    def set_capture_order(self, indices) -> None:
+        self._capture_order = {RunState(f"CapturingCam{index}"): rank
+                               for rank, index in enumerate(indices or ())}
 
     @property
     def state(self) -> RunState:
         return self._state
 
     def can_transition_to(self, new_state: RunState) -> bool:
+        if self._capture_order and new_state.name.startswith("CapturingCam"):
+            if new_state not in self._capture_order:
+                return False
+            if self._state in self._capture_order:
+                return self._capture_order[new_state] > self._capture_order[self._state]
         return new_state in self._ALLOWED_TRANSITIONS.get(self._state, set())
 
     def transition_to(self, new_state: RunState) -> None:

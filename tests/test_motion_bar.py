@@ -83,3 +83,27 @@ class MotionBarTests(unittest.TestCase):
             self.bar.state = MotionProgress("test", "simulation", "idle")
             self.bar.render()
             self.assertTrue(self.bar.alarm_button.isHidden())
+
+    def test_recovery_button_only_for_stopped_real_axes_and_correct_park_target(self):
+        self.bar.render()
+        self.assertFalse(self.bar.recovery_button.isHidden())
+        with patch("ui.shell.motion_bar.open_axis_recovery") as show:
+            self.bar.update_progress(MotionProgress("test", "servo", "moving", "cam1"))
+            self.bar.recovery_button.click()
+            show.assert_not_called()
+            self.bar.update_progress(MotionProgress("test", "servo", "error"))
+            self.bar.recovery_button.click()
+            show.assert_called_once_with(self.window)
+        self.bar.update_progress(MotionProgress("test", "servo", "recovered", "park", (30, 15), (30, 15)))
+        self.assertTrue(self.bar.recovery_button.isEnabled())
+        self.assertIn("已回避让点", self.bar.status.text())
+        self.assertIn("30 / 30", self.bar.values.text())
+        self.window.main_pages.currentWidget.return_value = self.window.tool_page
+        self.window.tool_page.current_camera_role.return_value = "cam1"
+        self.bar.render()
+        self.assertTrue(self.bar.recovery_button.isHidden())
+        self.assertNotIn("已回避让点", self.bar.status.text())
+        self.window.main_pages.currentWidget.return_value = None
+        self.bar.state = MotionProgress("test", "simulation", "idle")
+        self.bar.render()
+        self.assertTrue(self.bar.recovery_button.isHidden())

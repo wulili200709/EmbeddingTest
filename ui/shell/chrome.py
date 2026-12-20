@@ -102,8 +102,10 @@ def build_menu_bar(window) -> None:
     for menu, name, slot in (
         (hardware_menu, "camera_tool", window.tool_page.open_camera_debug_dialog),
         (hardware_menu, "io_tool", window.tool_page.open_io_debug_dialog),
+        (hardware_menu, "io_test", window._show_io_test),
         (hardware_menu, "manual_motion", window._show_manual_motion),
         (hardware_menu, "current_product_capture_plan", window.tool_page.open_current_product_capture_plan_dialog),
+        (hardware_menu, "inspection_workflow", window._show_inspection_workflow),
         (positioning_menu, "template_editor", window.tool_page.open_template_editor_dialog),
         (positioning_menu, "gradient_tool", window.tool_page.open_gradient_template_dialog),
         (positioning_menu, "ncc_tool", window.tool_page.open_ncc_match_dialog),
@@ -384,7 +386,7 @@ def build_status_bar(window) -> None:
     window.lbl_status_io_text.setStyleSheet(label_style)
     window.lbl_status_path = QtWidgets.QLabel(tr("status.product_dir", path=window.session.product_dir))
     window.lbl_status_path.setStyleSheet(label_style)
-    window.lbl_status_path.setMinimumWidth(260)
+    window.lbl_status_path.setMinimumWidth(80)
     window.lbl_status_user = QtWidgets.QLabel("")
     window.lbl_status_user.setStyleSheet(label_style)
     window._bottom_status_bar.addPermanentWidget(window.lbl_status_workspace)
@@ -411,13 +413,21 @@ def switch_workspace(window, workspace: str) -> None:
         window.runtime_ctrl.set_axis_runtime_workspace(False)
     window.btn_workspace_debug.setChecked(not is_runtime)
     window.btn_workspace_runtime.setChecked(is_runtime)
-    window.main_pages.setCurrentWidget(window.runtime_page if is_runtime else window.tool_page)
+    io_mode = is_runtime and window.product_io_page.enter()
+    window.main_pages.setCurrentWidget(window.product_io_page if io_mode else
+                                       window.runtime_page if is_runtime else window.tool_page)
+    if io_mode:
+        window.motion_bar.hide()
+        window._set_sidebar_runtime_result("-", "")
+    else:
+        window.motion_bar.reload()
     if is_runtime:
         window.lbl_workspace_title.setText(tr("workspace.runtime"))
         window.lbl_workspace_hint.setText(tr("workspace.runtime_hint"))
         window.lbl_status_workspace.setText(tr("status.workspace", workspace=tr("workspace.runtime")))
-        runtime_message = window._activate_runtime_workspace()
-        window.runtime_ctrl.refresh_all_status(tr("status.runtime_switched"))
+        runtime_message = "" if io_mode else window._activate_runtime_workspace()
+        if not io_mode:
+            window.runtime_ctrl.refresh_all_status(tr("status.runtime_switched"))
         window.runtime_ctrl.set_axis_runtime_workspace(True)
         if runtime_message:
             window._bottom_status_bar.showMessage(runtime_message, 3000)
@@ -517,6 +527,8 @@ def retranslate_shell_chrome(window) -> None:
         "baseline_debug": "action.baseline_debug",
         "current_product_capture_plan": "action.current_product_capture_plan",
         "manual_motion": "action.manual_motion",
+        "inspection_workflow": "action.inspection_workflow",
+        "io_test": "action.io_test",
         "refresh_cameras": "action.refresh_cameras",
         "open_mvs": "action.open_mvs",
         "connect_camera": "action.connect_camera",
@@ -572,7 +584,8 @@ def retranslate_shell_chrome(window) -> None:
     if hasattr(window, "lbl_sidebar_runtime_result_title"):
         window.lbl_sidebar_runtime_result_title.setText(tr("sidebar.final_result"))
 
-    is_runtime = hasattr(window, "runtime_page") and window.main_pages.currentWidget() == window.runtime_page
+    is_runtime = hasattr(window, "runtime_page") and window.main_pages.currentWidget() in (
+        window.runtime_page, getattr(window, "product_io_page", None))
     window.btn_workspace_debug.setChecked(not is_runtime)
     window.btn_workspace_runtime.setChecked(is_runtime)
     if is_runtime:

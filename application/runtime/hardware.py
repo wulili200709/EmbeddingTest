@@ -62,6 +62,9 @@ def _rebuild_runner(runtime, *, frame_grab_service=None) -> bool:
             )
     runtime._last_record_path = None
     runtime._last_capture_paths = {}
+    previous_tower = getattr(runtime, "_tower_light_controller", None)
+    if hasattr(previous_tower, "close"):
+        previous_tower.close()
     runtime._light_controller = runtime_controller_module._UiOnlyLightController()
     runtime._tower_light_controller = runtime_controller_module._UiOnlyTowerLightController()
     if getattr(runtime._io_controller, "is_open", False):
@@ -75,7 +78,8 @@ def _rebuild_runner(runtime, *, frame_grab_service=None) -> bool:
             ok_flash_ms=int(tower_settings.get("ok_flash_ms", 200) or 200),
             ng_flash_ms=int(tower_settings.get("ng_flash_ms", 200) or 200),
             ng_buzzer_ms=int(tower_settings.get("ng_buzzer_ms", 500) or 0),
-            idle_blue_delay_s=0 if getattr(runtime, "io_profile", "") == "axis" else float(int(tower_settings.get("idle_blue_delay_ms", 30000) or 30000)) / 1000.0,
+            blink_while_inspecting=getattr(runtime, "io_profile", "legacy") == "legacy",
+            idle_blue_delay_s=0 if getattr(runtime, "io_profile", "") == "axis" else int(tower_settings.get("idle_blue_delay_ms", 30000)) / 1000.0,
         )
     if frame_grab_service is None:
         frame_grab_service = runtime_controller_module.FrameGrabService(runtime_controller_module.HikCameraManager())
@@ -201,6 +205,11 @@ def _initialize_startup_io(runtime, force: bool = False) -> bool:
 
 
 def _close_io_controller(runtime) -> None:
+    from .product_io import disarm
+    disarm(runtime)
+    test = getattr(runtime, "_io_test", None)
+    if test is not None:
+        test.stop_and_wait()
     if getattr(runtime, "_axis_panel", None) is not None:
         runtime._axis_panel.close()
         runtime._axis_panel = None
@@ -231,6 +240,13 @@ def _start_di_poller_if_available(runtime) -> None:
     from . import controller as runtime_controller_module
 
     runtime._stop_di_poller()
+    from .product_io import selected
+    try:
+        if selected(runtime):
+            return
+    except (OSError, ValueError) as exc:
+        runtime.logAppended.emit(f"[流程] 无法启动监听，{exc}")
+        return
     if getattr(runtime, "io_profile", "legacy") != "legacy":
         panel = runtime._axis_panel
         if panel is not None:
@@ -248,7 +264,9 @@ def _start_di_poller_if_available(runtime) -> None:
         return
     try:
         configured = runtime._io_controller.mapping.di_names()
-        inputs = [name for name in ("foot_switch", "ng_box") if name in configured]
+        from services.workflow_io import RESERVED_INPUTS
+        from .workflow import trigger_origin
+        inputs = [name for name in configured if name == "ng_box" or name not in RESERVED_INPUTS]
         if "foot_switch" not in configured:
             runtime.logAppended.emit("[IO] foot_switch is not mapped; pedal triggering is unavailable")
         if "ng_box" not in configured:
@@ -261,12 +279,20 @@ def _start_di_poller_if_available(runtime) -> None:
             poll_interval_ms=20,
             debounce_ms=50,
         )
-        poller.add_rising_callback(
-            lambda event: runtime._on_foot_switch_rising(event) if event.name == "foot_switch" else None
-        )
-        poller.add_change_callback(
-            lambda event: runtime._ngBoxEvent.emit(event) if event.name == "ng_box" else None
-        )
+        def route_input(event):
+            if event.name == "ng_box":
+                runtime._ngBoxEvent.emit(event)
+                return
+            if getattr(runtime, "_manual_motion_active", False) or getattr(runtime, "_busy", False):
+                return
+            try:
+                origin = trigger_origin(runtime, event)
+                if origin:
+                    runtime._workflowEdge.emit(poller, origin)
+            except Exception as exc:
+                runtime.logAppended.emit(f"[流程] 输入 {event.name} 触发已忽略，{exc}")
+
+        poller.add_change_callback(route_input)
         poller.start()
         runtime.ngBoxSignalChanged.emit(bool(poller.snapshot().get("ng_box", False)))
     except Exception as exc:

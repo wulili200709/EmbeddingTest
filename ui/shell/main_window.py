@@ -296,6 +296,8 @@ class MainWindow(QtWidgets.QMainWindow):
             "current_product_capture_plan": "camera.edit_params",
             "io_tool": "io.debug",
             "manual_motion": "io.debug",
+            "inspection_workflow": "io.debug",
+            "io_test": "io.debug",
             "template_editor": "template.edit_roi",
             "gradient_tool": "template.edit_roi",
             "auto_region": "template.edit_roi",
@@ -399,6 +401,9 @@ class MainWindow(QtWidgets.QMainWindow):
                 update_runtime_widgets()
         if hasattr(self, "runtime_page"):
             runtime_allowed = self._has_permission("runtime.run")
+            if not runtime_allowed and getattr(self.runtime_ctrl, "_product_io", None) is not None:
+                from application.runtime.product_io import disarm
+                disarm(self.runtime_ctrl)
             camera_allowed = self._has_permission("runtime.connect_camera")
             release_allowed = self._has_permission("runtime.release_ng")
             self.runtime_page.set_trigger_permission(runtime_allowed)
@@ -602,6 +607,14 @@ class MainWindow(QtWidgets.QMainWindow):
         _restore_runtime_capture_policy_from_session_impl(self)
 
     def _startup_auto_connect_runtime_cameras(self) -> None:
+        from application.runtime.product_io import selected
+        try:
+            if selected(self.runtime_ctrl):
+                self._startup_runtime_auto_connect_done = True
+                return
+        except (OSError, ValueError) as exc:
+            self.runtime_ctrl.logAppended.emit(f"[流程] 无法读取产品流程，{exc}")
+            return
         _startup_auto_connect_runtime_cameras_impl(self, import_error=self._runtime_import_error)
 
     @QtCore.Slot(list)
@@ -705,7 +718,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._runtime_mode_settings = merged
 
     def _connect_signals(self) -> None:
+        self.runtime_ctrl.productIOChanged.connect(self.product_io_page.update_job)
         self.motion_bar.bind()
+        self.motion_bar.operationChanged.connect(self._update_axis_operation)
         if self.runtime_ctrl.io_profile == "axis":
             self.runtime_page.axis_panel_mode = True
             self.runtime_page.btn_simulate_foot.hide()
@@ -736,6 +751,7 @@ class MainWindow(QtWidgets.QMainWindow):
             trigger_camera_handler=self._trigger_runtime_camera,
             release_handler=self._release_runtime,
         )
+        self.runtime_page.inspectionPhaseChanged.connect(self._update_sidebar_runtime_result)
         self.tool_page.debugCameraConnectRequested.connect(self._prepare_runtime_for_debug_camera)
         self.tool_page.debugCameraConnected.connect(self._on_debug_camera_connected)
         self.tool_page.cameraSettingsApplied.connect(self._on_camera_settings_applied)
@@ -762,12 +778,22 @@ class MainWindow(QtWidgets.QMainWindow):
         from ui.lens_correction_dialog import open_lens_correction_settings
         roles = self._configured_runtime_camera_roles()
         store = CameraSettingsStore(self.session.camera_settings_path)
-        serials = {role: store.serial_for_role(role) for role in roles}
+        serials = CameraSettingsStore().device_bindings()
+        if serials is None:
+            serials = {role: store.serial_for_role(role) for role in roles}
         open_lens_correction_settings(self, self.session.product_dir, roles, serials)
 
     def _show_manual_motion(self) -> None:
         from ui.manual_motion_dialog import open_manual_motion
         open_manual_motion(self)
+
+    def _show_inspection_workflow(self) -> None:
+        from ui.workflow_dialog import open_workflow
+        open_workflow(self)
+
+    def _show_io_test(self) -> None:
+        from ui.io_test_dialog import open_io_test
+        open_io_test(self)
 
     def _build_status_bar(self) -> None:
         _build_shell_status_bar(self)
@@ -860,11 +886,14 @@ class MainWindow(QtWidgets.QMainWindow):
         normalized_item_roles = configured_camera_roles(item_roles)
         base_roles = session_roles or normalized_item_roles
         if not base_roles:
-            serial_roles = configured_camera_roles(
-                role
-                for role in CAMERA_ROLES
-                if self.runtime_page.camera_serial(role)
-            )
+            # Older installations could store one shared camera against several logical slots.
+            serial_roles = []
+            seen = set()
+            for role in CAMERA_ROLES:
+                serial = self.runtime_page.camera_serial(role).strip().casefold()
+                if serial and serial not in seen:
+                    serial_roles.append(role)
+                    seen.add(serial)
             base_roles = serial_roles or [DEFAULT_CAMERA_ROLE]
 
         try:
@@ -956,11 +985,25 @@ class MainWindow(QtWidgets.QMainWindow):
         background = "#555555"
         border = "#666666"
         font_size = 34
+        foreground = "white"
 
-        if normalized == "OK":
+        if normalized == "INSPECTING":
+            display = tr("runtime.inspecting")
+            background = "#eab308"
+            border = "#facc15"
+            foreground = "#241b05"
+        elif normalized == "PENDING":
+            display = tr("runtime.awaiting_inspection")
+        elif normalized == "OK":
             display = "OK"
             background = "#379b37"
             border = "#46b346"
+        elif normalized in {"AXIS_ACTIVE", "PARKING", "INTERRUPTED"}:
+            display = tr("runtime." + normalized.lower()) + "\n\n" + tr("runtime.no_unload")
+            background = "#a43a2e" if normalized == "INTERRUPTED" else "#865211"
+            border = "#e98461" if normalized == "INTERRUPTED" else "#c38430"
+        elif normalized == "REINSPECT":
+            display = tr("runtime.reinspect")
         elif normalized == "NG":
             display = "NG"
             background = "#dc1e1e"
@@ -978,11 +1021,19 @@ class MainWindow(QtWidgets.QMainWindow):
         self.sidebar_runtime_result_frame.setStyleSheet(
             f"#sidebarRuntimeResultFrame{{background:{background};border:1px solid {border};border-radius:6px;}}"
         )
+        self.lbl_sidebar_runtime_result_title.setStyleSheet(
+            f"color:{foreground};font-weight:bold;font-size:11px;"
+        )
         self.lbl_sidebar_runtime_result.setText(display)
         self.lbl_sidebar_runtime_result.setToolTip(detail or display)
         self.lbl_sidebar_runtime_result.setStyleSheet(
-            f"color:white;font-size:{font_size}px;font-weight:bold;"
+            f"color:{foreground};font-size:{font_size}px;font-weight:bold;"
         )
+
+    @QtCore.Slot(str, str)
+    def _update_axis_operation(self, state: str, detail: str) -> None:
+        self.runtime_page.set_final_result(state, detail)
+        self._set_sidebar_runtime_result(state, detail)
 
     @QtCore.Slot(str, str)
     def _update_sidebar_runtime_result(self, result: str, detail: str) -> None:
@@ -1196,19 +1247,40 @@ class MainWindow(QtWidgets.QMainWindow):
         except Exception:
             capture_plan = build_capture_plan({}, configured_roles=configured_roles)
         single_multi_light = capture_plan.uses_channel_mapping
+        device = CameraSettingsStore().device_bindings()
+        previous = device if device is not None else {
+            role: self.runtime_page.camera_serial(role) for role in CAMERA_ROLES
+        }
         result = prompt_connect_camera_bindings(
             self,
-            cam1_serial=self.runtime_page.camera_serial("cam1"),
-            cam2_serial=self.runtime_page.camera_serial("cam2"),
-            cam3_serial=self.runtime_page.camera_serial("cam3"),
-            cam4_serial=self.runtime_page.camera_serial("cam4"),
+            cam1_serial=previous["cam1"],
+            cam2_serial=previous["cam2"],
+            cam3_serial=previous["cam3"],
+            cam4_serial=previous["cam4"],
             enabled_roles=physical_roles if single_multi_light else configured_roles,
-            visible_roles=physical_roles if single_multi_light else None,
             physical_roles_only=single_multi_light,
+            device_configured=device is not None,
         )
         if result is None:
             return
         serials, enabled_roles = result
+        if serials != previous and self.runtime_ctrl.connected_physical_roles():
+            QtWidgets.QMessageBox.information(self, "连接相机", "请先断开运行相机，再修改本机编号。")
+            return
+        try:
+            self._persist_runtime_camera_bindings(serials)
+        except (OSError, ValueError) as exc:
+            QtWidgets.QMessageBox.warning(self, "本机相机编号保存失败", str(exc))
+            return
+        for role in CAMERA_ROLES:
+            self.runtime_page.set_camera_serial(role, serials[role])
+        if device != serials:
+            self._audit_event(module="运行", action="保存本机相机编号",
+                              before_value=str(previous), after_value=str(serials))
+        if enabled_roles is None:
+            self._sync_configured_camera_roles()
+            self._bottom_status_bar.showMessage("本机相机编号已保存，所有产品共用", 4000)
+            return
         product_roles = (
             configured_roles
             if single_multi_light
@@ -1232,11 +1304,8 @@ class MainWindow(QtWidgets.QMainWindow):
                 "\n".join(binding_issues),
             )
             return
-        for role in CAMERA_ROLES:
-            serial = str(serials.get(role, "")).strip()
-            self.runtime_page.set_camera_serial(role, serial)
-        self._persist_runtime_camera_bindings(serials)
-        self._persist_product_runtime_camera_roles(product_roles)
+        if not single_multi_light:
+            self._persist_product_runtime_camera_roles(product_roles)
         self._sync_configured_camera_roles()
         self._audit_event(
             module="运行",
@@ -1376,6 +1445,16 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self._initial_ui_ready_timer_started = True
         QtCore.QTimer.singleShot(120, self._mark_initial_ui_ready)
+        if self._tower_light_store.removed_buzzer_override:
+            notice = QtWidgets.QMessageBox(self)
+            notice.setWindowTitle("NG 蜂鸣时长设置已更新")
+            notice.setIcon(QtWidgets.QMessageBox.Information)
+            notice.setText("此设备之前启用了「本机蜂鸣时长优先」。该选项已取消。")
+            notice.setInformativeText(
+                "产品 YAML 指定的蜂鸣时长现已生效，可能与原来不同。请在「控制 → 三色灯序设置」"
+                "核对当前产品。未启用流程或填写「跟随设备」的产品继续使用本机时长。")
+            notice.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+            notice.open()
 
     def closeEvent(self, event: QtGui.QCloseEvent) -> None:
         buttons = QtWidgets.QMessageBox.StandardButton

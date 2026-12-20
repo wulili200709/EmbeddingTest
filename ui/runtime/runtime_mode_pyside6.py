@@ -40,6 +40,7 @@ _NG_RED = "#dc1e1e"
 _PASS_YELLOW = "#2f8f46"
 _PENDING_GRAY = "#666666"
 _RUNNING_YELLOW = "#eab308"
+_RUNNING_TEXT = "#241b05"
 _RUNTIME_ROI_RECORD_COLUMN_RE = re.compile(r"^cam\d+\..+$", re.IGNORECASE)
 
 _DEFAULT_CAMERA_LAYOUT = "two_top_one_bottom"
@@ -272,6 +273,20 @@ class RuntimeImageView(QtWidgets.QLabel):
         super().mouseDoubleClickEvent(event)
 
 
+class _FlexibleStatusLabel(QtWidgets.QLabel):
+    """A long footer message must not change the window's minimum width."""
+
+    def __init__(self, text: str):
+        super().__init__()
+        self.setTextFormat(QtCore.Qt.PlainText)
+        self.setMinimumWidth(32)
+        self.setText(text)
+
+    def setText(self, text: str) -> None:
+        super().setText(text)
+        self.setToolTip(text)
+
+
 class _ElidedLabel(QtWidgets.QLabel):
     def __init__(self, text: str, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__("", parent)
@@ -358,8 +373,9 @@ class _ItemIndicator(QtWidgets.QFrame):
         self.lbl_result.setFixedWidth(_status_badge_width(self.lbl_result, display, maximum=180 if normalized_kind == "measured" else 140))
         self.lbl_result.setText(display)
         self.lbl_result.setToolTip(str(normalized_text or display or ""))
+        foreground = _RUNNING_TEXT if normalized_kind == "running" else "white"
         self.lbl_result.setStyleSheet(
-            f"background:{bg};color:white;font-size:14px;font-weight:bold;border-radius:4px;"
+            f"background:{bg};color:{foreground};font-size:14px;font-weight:bold;border-radius:4px;"
         )
 
 
@@ -405,8 +421,9 @@ class _CameraSectionHeader(QtWidgets.QFrame):
             display = tr("runtime.untested")
         self.lbl_result.setText(display)
         self.lbl_result.setFixedWidth(_status_badge_width(self.lbl_result, display, maximum=140))
+        foreground = _RUNNING_TEXT if bg == _RUNNING_YELLOW else "white"
         self.lbl_result.setStyleSheet(
-            f"background:{bg};color:white;font-size:12px;font-weight:bold;border-radius:4px;"
+            f"background:{bg};color:{foreground};font-size:12px;font-weight:bold;border-radius:4px;"
         )
 
     def retranslate_ui(self) -> None:
@@ -496,6 +513,8 @@ class RuntimeModePage(QtWidgets.QWidget):
     triggerCameraRequested = QtCore.Signal(int)
     releaseRequested = QtCore.Signal(str)
     cameraLayoutSettingsChanged = QtCore.Signal(dict)
+    # Display-only phases must never publish an inspection result or count a part.
+    inspectionPhaseChanged = QtCore.Signal(str, str)
 
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
@@ -520,6 +539,8 @@ class RuntimeModePage(QtWidgets.QWidget):
             role: "" for role in CAMERA_ROLES
         }
         self._current_product_name = ""
+        self._axis_notice = ""
+        self._inspecting_roles: set[str] = set()
         self._current_record_path = ""
         self._available_camera_count: int | None = None
         self._last_runtime_state = "WaitingTrigger"
@@ -601,6 +622,13 @@ class RuntimeModePage(QtWidgets.QWidget):
         )
         header_layout.addWidget(self.lbl_run_indicator)
 
+        self.lbl_current_product = _ElidedLabel("-")
+        self.lbl_current_product.setTextFormat(QtCore.Qt.PlainText)
+        self.lbl_current_product.setStyleSheet(
+            f"color:{_TEXT_LIGHT};font-size:15px;font-weight:bold;"
+        )
+        header_layout.addWidget(self.lbl_current_product)
+
         self.lbl_header_info = QtWidgets.QLabel(tr("runtime.external_trigger"))
         self.lbl_header_info.setStyleSheet(f"color:{_TEXT_DIM};font-size:13px;")
         header_layout.addWidget(self.lbl_header_info)
@@ -635,10 +663,6 @@ class RuntimeModePage(QtWidgets.QWidget):
             header_layout.addWidget(button)
 
         header_layout.addStretch(1)
-
-        self.lbl_current_product = QtWidgets.QLabel("-")
-        self.lbl_current_product.setStyleSheet(f"color:{_TEXT_LIGHT};font-size:14px;font-weight:bold;")
-        header_layout.addWidget(self.lbl_current_product)
 
         root.addWidget(header)
 
@@ -851,13 +875,13 @@ class RuntimeModePage(QtWidgets.QWidget):
         footer_status_layout.addWidget(self.lbl_footer_time)
         self.lbl_footer_time.hide()
 
-        self.lbl_footer_state = QtWidgets.QLabel(
+        self.lbl_footer_state = _FlexibleStatusLabel(
             f"{tr('runtime.status')}: {tr_runtime_state('WaitingTrigger')}"
         )
         self.lbl_footer_state.setStyleSheet(f"color:{_TEXT_DIM};font-size:12px;")
         footer_status_layout.addWidget(self.lbl_footer_state)
 
-        self.lbl_footer_connection = QtWidgets.QLabel(
+        self.lbl_footer_connection = _FlexibleStatusLabel(
             f"{tr('runtime.camera')}: {tr('runtime.not_connected')}"
         )
         self.lbl_footer_connection.setStyleSheet(f"color:{_TEXT_DIM};font-size:12px;")
@@ -867,7 +891,7 @@ class RuntimeModePage(QtWidgets.QWidget):
         self.lbl_ng_box_signal.setStyleSheet("color:#666666;font-size:12px;")
         footer_status_layout.addWidget(self.lbl_ng_box_signal)
 
-        self.lbl_footer_permission = QtWidgets.QLabel("")
+        self.lbl_footer_permission = _FlexibleStatusLabel("")
         self.lbl_footer_permission.setStyleSheet(f"color:{_TEXT_DIM};font-size:12px;")
         footer_status_layout.addWidget(self.lbl_footer_permission)
 
@@ -903,14 +927,9 @@ class RuntimeModePage(QtWidgets.QWidget):
         )
         ng_summary_layout.addWidget(self.lbl_ng_timing_summary, 1)
 
-        self.lbl_ng_summary = QtWidgets.QLabel("")
+        self.lbl_ng_summary = _FlexibleStatusLabel("")
         self.lbl_ng_summary.setAlignment(QtCore.Qt.AlignRight | QtCore.Qt.AlignVCenter)
         self.lbl_ng_summary.setWordWrap(False)
-        self.lbl_ng_summary.setMinimumWidth(0)
-        self.lbl_ng_summary.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Minimum,
-            QtWidgets.QSizePolicy.Policy.Preferred,
-        )
         self.lbl_ng_summary.setStyleSheet(
             f"color:{_NG_RED};font-size:12px;font-weight:bold;background:transparent;"
         )
@@ -1227,14 +1246,24 @@ class RuntimeModePage(QtWidgets.QWidget):
         if product_text != self._current_product_name:
             self._current_product_name = product_text
             self._reload_daily_result_counters()
-        self.lbl_current_product.setText(
-            f"{tr('runtime.product')}: {product_name}" if product_name else "-"
-        )
+            if not (getattr(self, "axis_panel_mode", False) or self._axis_notice or self._inspecting_roles):
+                self._show_inspection_phase("PENDING")
+        label = self.lbl_current_product
+        title = f"{tr('runtime.order_number')}  {product_text or '—'}"
+        label.ensurePolished()
+        label.setFixedWidth(min(280, label.fontMetrics().horizontalAdvance(title) + 4))
+        label.setText(title)
 
     def set_runtime_state(self, state_text: str) -> None:
-        """顶栏：NG 锁或本轮 NG 结束时为「已锁定」红字，其余为「已解锁」绿字；底栏同步状态机中文。"""
         st = str(state_text or "").strip()
         self._last_runtime_state = st
+        self._refresh_run_indicator()
+        self._refresh_trigger_buttons()
+        footer_detail = tr_runtime_state(st) or st
+        self.lbl_footer_state.setText(f"{tr('runtime.status')}: {footer_detail}")
+
+    def _refresh_run_indicator(self) -> None:
+        st = self._last_runtime_state
         locked_states = frozenset({"LockedByNg", "CompletedNg"})
         if st == "Unavailable":
             text = tr("runtime.not_ready")
@@ -1242,19 +1271,25 @@ class RuntimeModePage(QtWidgets.QWidget):
         elif st in locked_states:
             text = tr("runtime.locked")
             color = _NG_RED
+        elif self._axis_notice:
+            text = tr("runtime." + self._axis_notice.lower())
+            color = "#ffb24a"
+        elif self._inspecting_roles:
+            text = tr("runtime.inspecting")
+            color = _RUNNING_YELLOW
         else:
             text = tr("runtime.unlocked")
             color = _OK_GREEN
         self.lbl_run_indicator.setText(text)
         self.lbl_run_indicator.setStyleSheet(f"color:{color};font-size:15px;font-weight:bold;")
-        self._refresh_trigger_buttons()
-        footer_detail = tr_runtime_state(st) or st
-        self.lbl_footer_state.setText(f"{tr('runtime.status')}: {footer_detail}")
 
     def set_permission_status(self, status_text: str) -> None:
         self._last_permission_status = str(status_text or "")
         display = tr_status_text(status_text)
-        self.lbl_footer_permission.setText(f"{tr('runtime.release')}: {display}" if display else "")
+        if self._axis_notice and self._axis_notice != "REINSPECT":
+            self.lbl_footer_permission.setText(tr("runtime.no_unload"))
+        else:
+            self.lbl_footer_permission.setText(f"{tr('runtime.release')}: {display}" if display else "")
 
     def set_connection_status(self, status_text: str) -> None:
         self._last_connection_status = str(status_text or "")
@@ -1271,11 +1306,47 @@ class RuntimeModePage(QtWidgets.QWidget):
             f"{tr('runtime.status')}: {display}" if display else f"{tr('runtime.status')}: -"
         )
 
+    def _show_inspection_phase(self, phase: str) -> None:
+        self.set_final_result(phase, "")
+        self.inspectionPhaseChanged.emit(phase, "")
+
     def set_final_result(self, result_text: str, detail_text: str) -> None:
         result_upper = str(result_text).strip().upper()
-        if result_upper == "OK":
+        if result_upper != "INSPECTING" and self._inspecting_roles:
+            self._inspecting_roles.clear()
+            self._refresh_run_indicator()
+            self.set_camera_results({})
+            self.set_inspection_items([
+                dict(row, result="PENDING", status_kind="pending", status_text="")
+                if row.get("status_kind") == "running" else row
+                for row in self._inspection_rows
+            ])
+        if result_upper in {"AXIS_ACTIVE", "PARKING"} and not self._axis_notice:
+            for role in CAMERA_ROLES:
+                self._camera_preview_sources[role] = None
+                self.set_camera_pixmap(role, None, placeholder=role.upper())
+        notice = result_upper if result_upper in {"AXIS_ACTIVE", "PARKING", "INTERRUPTED", "REINSPECT"} else ""
+        if self._axis_notice != notice:
+            self._axis_notice = notice
+            self._refresh_run_indicator()
+            self.set_permission_status(self._last_permission_status)
+            for label, color in ((self.lbl_ok_count, _OK_GREEN), (self.lbl_ng_count, _NG_RED)):
+                label.setStyleSheet(f"color:{_TEXT_DIM if notice else color};font-size:18px;font-weight:bold;")
+        if result_upper == "INSPECTING":
+            bg = _RUNNING_YELLOW
+            display = tr("runtime.inspecting")
+        elif result_upper == "PENDING":
+            bg = _PENDING_GRAY
+            display = tr("runtime.awaiting_inspection")
+        elif result_upper == "OK":
             bg = _OK_GREEN
             display = "OK"
+        elif result_upper == "REINSPECT":
+            bg = _PENDING_GRAY
+            display = tr("runtime.reinspect")
+        elif result_upper in {"AXIS_ACTIVE", "PARKING", "INTERRUPTED"}:
+            bg = "#a43a2e" if result_upper == "INTERRUPTED" else "#865211"
+            display = tr("runtime." + result_upper.lower()) + " · " + tr("runtime.no_unload")
         elif result_upper == "NG":
             bg = _NG_RED
             display = "NG"
@@ -1286,11 +1357,15 @@ class RuntimeModePage(QtWidgets.QWidget):
             bg = _PENDING_GRAY
             display = result_text or "-"
         self.lbl_final_result.setText(display)
+        foreground = _RUNNING_TEXT if result_upper == "INSPECTING" else "white"
         self.lbl_final_result.setStyleSheet(
-            f"background:{bg};color:white;font-size:16px;font-weight:bold;border-radius:4px;"
+            f"background:{bg};color:{foreground};font-size:16px;font-weight:bold;border-radius:4px;"
         )
         self.lbl_final_result.setToolTip(str(detail_text or ""))
         self.lbl_final_result.show()
+        if self._axis_notice:
+            self.set_camera_results({})
+            self.set_inspection_items(self._inspection_rows)
         if result_upper in {"OK", "NG"}:
             self._increment_result_counter(result_upper)
 
@@ -1384,6 +1459,17 @@ class RuntimeModePage(QtWidgets.QWidget):
 
     def set_inspection_items(self, rows: list[dict]) -> None:
         self._inspection_rows = list(rows or [])
+        if self._axis_notice:
+            self._inspection_rows = [dict(row, status_kind="pending", status_text="") for row in self._inspection_rows]
+        elif self._inspecting_roles:
+            for index, row in enumerate(self._inspection_rows):
+                if not row.get("enabled", True):
+                    continue
+                running = row.get("camera_id", "cam1") in self._inspecting_roles
+                self._inspection_rows[index] = dict(
+                    row, result="RUNNING" if running else "PENDING",
+                    status_kind="running" if running else "pending",
+                    status_text=tr("runtime.inspecting") if running else "")
 
         grouped_rows: dict[str, list[dict]] = {role: [] for role in CAMERA_ROLES}
         for row in self._inspection_rows:
@@ -1640,6 +1726,14 @@ class RuntimeModePage(QtWidgets.QWidget):
         role_text = normalize_camera_role(role)
         if not role_text:
             return
+        if not getattr(self, "axis_panel_mode", False) and not self._axis_notice:
+            first = not self._inspecting_roles
+            self._inspecting_roles.add(role_text)
+            if first:
+                self._show_inspection_phase("INSPECTING")
+                self._refresh_run_indicator()
+            self.set_inspection_items(self._inspection_rows)
+            self.set_camera_results({})
         self._camera_preview_trigger_ids[role_text] = str(trigger_id or "").strip()
         self._camera_preview_sources[role_text] = None
         self.set_camera_pixmap(
@@ -1703,6 +1797,10 @@ class RuntimeModePage(QtWidgets.QWidget):
         self._refresh_trigger_buttons()
 
     def set_camera_results(self, result_map: dict[str, str]) -> None:
+        if self._axis_notice:
+            result_map = {}
+        elif self._inspecting_roles:
+            result_map = {role: "RUNNING" for role in self._inspecting_roles}
         normalized = {
             str(camera_id).strip(): str(result or "").strip()
             for camera_id, result in dict(result_map or {}).items()
@@ -1725,6 +1823,9 @@ class RuntimeModePage(QtWidgets.QWidget):
 
     def set_busy(self, busy: bool) -> None:
         self._busy = bool(busy)
+        if not busy and self._inspecting_roles:
+            # An unexpected worker failure may finish without a result signal.
+            self._show_inspection_phase("ERROR")
         self._refresh_trigger_buttons()
 
     def set_duration_ms(self, ms: int) -> None:

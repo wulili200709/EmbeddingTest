@@ -247,10 +247,14 @@ class PanelLampDebugTests(unittest.TestCase):
         self.assert_lamps(False, False, True)
 
     def test_failed_restore_retried_by_panel_and_test_never_resumes(self):
+        self.runtime.logAppended.emit.assert_called_once()
+        self.assertIn("输入采样", self.runtime.logAppended.emit.call_args.args[0])
+        self.runtime.logAppended.emit.reset_mock()
         self.click(5)
         with patch.object(self.board, "set_do_channels", side_effect=OSError("temporary fault")):
             self.dialog.close()
         self.runtime.logAppended.emit.assert_called_once()
+        self.assertIn("恢复按钮盒自动灯控失败", self.runtime.logAppended.emit.call_args.args[0])
         self.panel.poll(inputs(self.io), 1)
         self.assert_lamps(False, False, True)
         self.assertEqual(self.panel.lamp_test_status(), "auto")

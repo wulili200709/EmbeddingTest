@@ -48,15 +48,19 @@ def prepare_runtime_for_debug_camera(window, serial: str) -> None:
 
 
 def restore_runtime_camera_bindings_from_session(window) -> None:
-    session_data = window.session.load_session()
-    serials = dict(getattr(session_data, "runtime_camera_serials", {}) or {})
+    bindings = CameraSettingsStore().device_bindings()
+    if bindings is None:
+        serials = dict(getattr(window.session.load_session(), "runtime_camera_serials", {}) or {})
+        bindings = {}
+        for role in CAMERA_ROLES:
+            serial = _stored_camera_serial_for_role(window, role)
+            if not serial:
+                serial = str(serials.get(role, "")).strip()
+                if serial:
+                    _save_global_camera_role_binding(role, serial)
+            bindings[role] = serial
     for role in CAMERA_ROLES:
-        serial = _stored_camera_serial_for_role(window, role)
-        if not serial:
-            serial = str(serials.get(role, "")).strip()
-            if serial:
-                _save_global_camera_role_binding(role, serial)
-        window.runtime_page.set_camera_serial(role, serial)
+        window.runtime_page.set_camera_serial(role, bindings[role])
     sync_configured_roles = getattr(window, "_sync_configured_camera_roles", None)
     if callable(sync_configured_roles):
         sync_configured_roles()
@@ -66,15 +70,15 @@ def persist_runtime_camera_bindings(
     window,
     bindings: Optional[dict[str, str]] = None,
 ) -> None:
-    explicit_bindings = bindings is not None
-    current_bindings = dict(bindings) if explicit_bindings else {
-        role: window.runtime_page.camera_serial(role)
-        for role in CAMERA_ROLES
-    }
+    store = CameraSettingsStore()
+    if bindings is not None:
+        if store.device_bindings() != bindings:
+            store.save_device_bindings(bindings)
+        return
+    if store.device_bindings() is not None:
+        return
     for role in CAMERA_ROLES:
-        serial = str(current_bindings.get(role, "")).strip()
-        if not explicit_bindings:
-            serial = serial or _stored_camera_serial_for_role(window, role)
+        serial = window.runtime_page.camera_serial(role) or _stored_camera_serial_for_role(window, role)
         _save_global_camera_role_binding(role, serial)
 
 
@@ -205,7 +209,8 @@ def activate_runtime_workspace_legacy(window) -> str:
     bindings = window.runtime_page.camera_bindings()
     debug_serial = window.tool_page.connected_debug_camera_serial()
 
-    if debug_serial and not str(bindings.get(DEFAULT_CAMERA_ROLE, "")).strip():
+    if (debug_serial and not str(bindings.get(DEFAULT_CAMERA_ROLE, "")).strip()
+            and CameraSettingsStore().device_bindings() is None):
         window.runtime_page.set_camera_serial(DEFAULT_CAMERA_ROLE, debug_serial)
         sync_configured_roles = getattr(window, "_sync_configured_camera_roles", None)
         if callable(sync_configured_roles):
@@ -248,7 +253,8 @@ def ensure_runtime_camera_connection(window, *, debug_role: str = "", debug_seri
         default=DEFAULT_CAMERA_ROLE,
     )
 
-    if debug_serial and not str(bindings.get(debug_role, "")).strip():
+    if (debug_serial and not str(bindings.get(debug_role, "")).strip()
+            and CameraSettingsStore().device_bindings() is None):
         window.runtime_page.set_camera_serial(debug_role, debug_serial)
         sync_configured_roles = getattr(window, "_sync_configured_camera_roles", None)
         if callable(sync_configured_roles):

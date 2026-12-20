@@ -2,6 +2,7 @@ numpy
 scipy
 opencv-python
 PySide6
+PyYAML>=6.0
 torch
 torchvision
 matplotlib

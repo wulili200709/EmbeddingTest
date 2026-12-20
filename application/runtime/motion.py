@@ -37,6 +37,9 @@ def begin_manual_motion(runtime):
         if runtime._busy or (future is not None and not future.done()):
             return "检测正在进行，请等待本轮检测结束后再操作。"
         runtime._manual_motion_active = True
+        job = getattr(runtime, "_product_io", None)
+        if job is not None:
+            job.cancel()
         if panel:
             panel.cancel_single_request()
             panel.pending = None
@@ -64,10 +67,12 @@ def check_safety_inputs(runtime, *, manual_reset=False):
         from services.machine_io import inputs, safety_ready
         values = inputs(io)
         panel = runtime._axis_panel
-        if "curtain_clear" in values and not values["curtain_clear"]:
-            raise RuntimeError("光栅未就绪，安全信号中断")
-        if not values.get("safety_ok"):
-            raise RuntimeError("安全反馈未就绪，安全信号中断")
+        if not values.get("curtain_clear", True) or not values.get("safety_ok"):
+            reason = "光栅未就绪" if not values.get("curtain_clear", True) else "安全反馈未就绪"
+            cycle = getattr(runtime, "_panel_cycle", None)
+            if cycle is not None:
+                cycle.safety_input_loss = reason
+            raise RuntimeError(f"{reason}，安全信号中断")
         if (panel is None or not (panel.active or getattr(runtime, "_manual_motion_active", False))
                 or not panel.state.safety or not safety_ready(values)):
             raise RuntimeError("安全信号未就绪，请检查光栅和设备状态")
@@ -106,11 +111,15 @@ def _new_cycle(runtime, store, mode, roles):
     )
 
 
-def try_motion_trigger(runtime, roles):
+def try_motion_trigger(runtime, roles, *, workflow=None, sequence=None):
     """Return (handled, outcome); disabled preserves the original dispatch."""
     store = settings_for_runtime(runtime)
     mode = store.automatic_mode()
     profile = getattr(runtime, "io_profile", None)
+    if workflow and workflow.motion_mode != mode:
+        raise RuntimeError("产品定位模式已变化，请重新确认检测流程")
+    if profile == "axis" and getattr(runtime._panel_cycle, "workflow", None) != workflow:
+        raise RuntimeError("检测流程已更改，请重新启动双轴面板")
     if profile == "axis" and (mode != "servo" or runtime._panel_cycle is None):
         raise RuntimeError("仅允许通过双轴面板启动实体检测")
     if mode == "servo" and profile in ("legacy", "invalid"):
@@ -121,16 +130,18 @@ def try_motion_trigger(runtime, roles):
             raise RuntimeError("仍有待处理的轴状态，请先进入双轴手动调试处理")
         return False, None
     try:
-        return _run_positioned_inspection(runtime, store, mode, roles)
+        return _run_positioned_inspection(runtime, store, mode, roles, workflow=workflow, sequence=sequence)
     except Exception as exc:
         if hasattr(runtime, "motionProgress"):
             runtime.motionProgress.emit(MotionProgress(str(store.points_path.parent), mode, "error", detail=str(exc)))
         raise
 
 
-def _run_positioned_inspection(runtime, store, mode, roles):
+def _run_positioned_inspection(runtime, store, mode, roles, *, workflow=None, sequence=None):
     plan = runtime_capture_plan(runtime, configured_roles=roles)
     channels = [channel.to_mapping() for channel in plan.channels_for_roles(roles)]
+    if workflow:
+        channels = workflow.order_channels(channels, roles)
     if not channels or {c["role"] for c in channels} != set(roles):
         raise ValueError("轴定位通道与当前产品检测通道不一致")
     if not plan.uses_channel_mapping:
@@ -143,7 +154,8 @@ def _run_positioned_inspection(runtime, store, mode, roles):
     elif cycle.product != str(store.points_path.parent) or list(cycle.points) != [c["role"] for c in channels]:
         raise RuntimeError("产品或通道发生变化，请重新启动")
     from .execution import _run_single_multi_light_trigger
-    outcome = _run_single_multi_light_trigger(runtime, roles, motion_cycle=cycle, channels_override=channels)
+    outcome = _run_single_multi_light_trigger(runtime, roles, motion_cycle=cycle, channels_override=channels,
+                                              workflow=workflow, sequence=sequence)
     if outcome is not None:
         if outcome.error_message or outcome.final_result == "PRECHECK_FAILED":
             cycle.report("error", detail=outcome.error_message)

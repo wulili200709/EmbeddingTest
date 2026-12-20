@@ -5,6 +5,7 @@ from PySide6 import QtCore, QtWidgets
 from application.runtime.motion import settings_for_runtime
 from services.automatic_motion import PARK_ROLE, MotionProgress
 from ui.axis_alarm_dialog import open_axis_alarms
+from ui.axis_recovery_dialog import open_axis_recovery
 from ui.i18n import LANG_EN, language_code
 
 
@@ -26,16 +27,17 @@ STAGES = {
     "arrived": ("双轴已到位", "In position"),
     "capturing": ("已到位 · 采集中", "In position · Capturing"),
     "inspecting": ("已到位 · 检测中", "In position · Inspecting"),
-    "parking": ("正在避让", "Moving to park"),
-    "parked": ("避让点已到位", "Parked"),
+    "parking": ("回位中 · 禁止取料", "Parking · Do not unload"),
+    "parked": ("已到位 · 等待复核", "At park · Verifying"),
     "stopping": ("停止中", "Stopping"),
     "positioned": ("上次到位 · 已断开", "Last reached · Disconnected"),
     "complete": ("本轮完成 · 已断开", "Complete · Disconnected"),
+    "recovered": ("已回避让点 · 已断开", "At park · Disconnected"),
     "offline": ("已断开 · 位置待确认", "Disconnected · Unverified"),
     "error": ("异常 · 位置待确认", "Error · Unverified"),
 }
 IN_POSITION = {"arrived", "capturing", "inspecting", "parked"}
-INACTIVE = {"idle", "offline", "positioned", "complete", "error"}
+INACTIVE = {"idle", "offline", "positioned", "complete", "error", "recovered"}
 
 
 def error_label(detail):
@@ -59,6 +61,7 @@ def error_label(detail):
 
 class MotionBar(QtWidgets.QFrame):
     stopAvailableChanged = QtCore.Signal(bool)
+    operationChanged = QtCore.Signal(str, str)
 
     def __init__(self, window):
         super().__init__(window)
@@ -82,6 +85,8 @@ class MotionBar(QtWidgets.QFrame):
         self.input_warning.setStyleSheet("color:#ff9292; font-weight:600")
         self.input_warning.hide()
         self.values = QtWidgets.QLabel()
+        self.values.setMinimumWidth(40)
+        self.status.setMinimumWidth(92)
         self.mode.setStyleSheet("font-weight:600; color:#a7d7ff")
         self.channel.setStyleSheet("font-weight:600;")
         for label in (self.mode, self.channel, self.status, self.input_warning, self.values):
@@ -91,6 +96,14 @@ class MotionBar(QtWidgets.QFrame):
         self.alarm_button.setToolTip(text("停机后核对并清除两轴当前报警", "Review and clear alarms when stopped"))
         self.alarm_button.clicked.connect(lambda: open_axis_alarms(self.window))
         line.addWidget(self.alarm_button)
+        self.recovery_button = QtWidgets.QPushButton(text("双轴安全复位", "Axis recovery"))
+        self.recovery_button.setToolTip(text("核对并清除轴报警，单独确认后返回当前产品的避让点",
+                                             "Review drive alarms, then separately confirm a return to park"))
+        self.recovery_button.setStyleSheet(
+            "QPushButton:enabled{background:#245e88;color:white;padding:4px 12px;border-radius:4px}"
+            "QPushButton:hover:enabled{background:#3276a7}")
+        self.recovery_button.clicked.connect(lambda: open_axis_recovery(self.window))
+        line.addWidget(self.recovery_button)
         self.hide()
 
     def bind(self):
@@ -126,7 +139,19 @@ class MotionBar(QtWidgets.QFrame):
             return
         if event == self.state:
             return
+        previous = self.state.stage
         self.state = event
+        # Clear the last result during motion. Arrival alone never publishes OK.
+        if previous != event.stage:
+            notice = {
+                "connecting": "AXIS_ACTIVE", "moving": "AXIS_ACTIVE",
+                "parking": "PARKING", "error": "INTERRUPTED",
+                "recovered": "REINSPECT",
+            }.get(event.stage)
+            if event.stage == "enabling_1" and event.role == PARK_ROLE:
+                notice = "PARKING"
+            if notice:
+                self.operationChanged.emit(notice, event.detail)
         self.render()
 
     def render(self):
@@ -138,9 +163,13 @@ class MotionBar(QtWidgets.QFrame):
         debug = self.window.main_pages.currentWidget() == self.window.tool_page
         self.alarm_button.setVisible(state.mode == "servo" and not debug)
         self.alarm_button.setEnabled(not active)
+        self.recovery_button.setVisible(state.mode == "servo" and not debug)
+        self.recovery_button.setEnabled(not active)
         role = state.role or (state.order[0] if state.order else "")
         if (debug and not active) or not role:
             role = self.window.tool_page.current_camera_role() if debug else next(iter(self.roles), "")
+        if state.stage == "recovered" and not debug:
+            role = PARK_ROLE
         target = state.targets if (active and state.role) or role == PARK_ROLE else self.points.get(role)
         mode_names = {"simulation": ("模拟轴", "Simulated"), "servo": ("实体双轴", "Servo"),
                       "invalid": ("轴配置异常", "Invalid setup")}
@@ -173,7 +202,7 @@ class MotionBar(QtWidgets.QFrame):
         if state.stage == "error":
             label = text("上次中止 · ", "Last abort · ") + error_label(state.detail)
             color = "#ff9292"
-        elif state.stage in IN_POSITION or state.stage == "axes_ready":
+        elif state.stage in IN_POSITION or state.stage == "axes_ready" or (state.stage == "recovered" and not debug):
             color = "#73dfa9"
         elif active:
             color = "#ffd07a"
@@ -190,3 +219,4 @@ class MotionBar(QtWidgets.QFrame):
         self.values.setText(f"{source} / {text('目标', 'Target')}    "
                             f"{text('轴', 'Axis ')}1  {pos[0]} / {dest[0]}      "
                             f"{text('轴', 'Axis ')}2  {pos[1]} / {dest[1]}")
+        self.values.setToolTip(self.values.text())

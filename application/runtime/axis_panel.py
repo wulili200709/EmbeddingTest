@@ -10,6 +10,7 @@ from services.machine_io import PanelState, SingleCycleTrigger, inputs, safety_r
 from services.manual_motion import ManualMotion, axis_problem, monitor_feedback
 from .motion import settings_for_runtime, _new_cycle, request_motion_stop
 from .capture_channels import runtime_capture_plan
+from .workflow import resolve_workflow
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,7 @@ class AxisPanel:
 
     def stop(self):
         with self.lock:
+            self._cancel_io_test()
             self.reset_epoch += 1
             self.armed = False
             self.pending = None
@@ -89,6 +91,7 @@ class AxisPanel:
             while not self.closed.is_set():
                 with self.probe_lock:
                     if (self.active or getattr(self.runtime, "_manual_motion_active", False)
+                            or getattr(self.runtime, "_product_io", None) is not None
                             or getattr(getattr(self.runtime, "_axis_motion", None), "drives", None)):
                         self.probe.close_connections()
                         last = None
@@ -113,6 +116,14 @@ class AxisPanel:
         finally:
             self.release_probe()
 
+    def _cancel_io_test(self):
+        job = getattr(self.runtime, "_product_io", None)
+        if job is not None:
+            job.cancel()
+        test = getattr(self.runtime, "_io_test", None)
+        if test is not None:
+            test.cancel.set()
+
     def _panel_inputs(self):
         last_error = None
         while not self.closed.is_set():
@@ -121,6 +132,7 @@ class AxisPanel:
                 last_error = None
             except Exception as exc:
                 with self.lock:
+                    self._cancel_io_test()
                     self.reset_epoch += 1
                     self.state = PanelState()
                     self.pending = None
@@ -250,6 +262,8 @@ class AxisPanel:
             waiting = (not self.single_cycle and self.running and not self.inspecting and not self.draining
                        and not self.runtime._axis_stop_requested.is_set() and not self._ng_locked())
             edge = self.state.sample(values, now, waiting=waiting)
+            if self.state.stop or not self.state.safety:
+                self._cancel_io_test()
             # Invalidate a displayed alarm confirmation even if the signal recovers.
             if ((was_safe and not self.state.safety) or (not was_stopped and self.state.stop)
                     or any(values.get(k) and not (previous or {}).get(k)
@@ -271,9 +285,11 @@ class AxisPanel:
             if not self.state.safety:
                 self.pending = None
                 if self.active:
-                    if not self.interruption:
-                        self.interruption = ("光栅未就绪" if "curtain_clear" in values and not values["curtain_clear"]
-                                             else "安全反馈未就绪")
+                    reason = "光栅未就绪" if not values.get("curtain_clear", True) else "安全反馈未就绪"
+                    self.interruption = self.interruption or reason
+                    cycle = getattr(self.runtime, "_panel_cycle", None)
+                    if cycle is not None:
+                        cycle.safety_input_loss = reason
                     request_motion_stop(self.runtime)
             if self.state.stop:
                 self.pending = None
@@ -282,7 +298,11 @@ class AxisPanel:
                     if not self.running:
                         self.interruption = self.interruption or "收到停止请求"
                         request_motion_stop(self.runtime)
-            if self.single_cycle:
+            job = getattr(self.runtime, "_product_io", None)
+            if job is not None:
+                self.pending = None
+                job.sample_panel(self, values, now)
+            elif self.single_cycle:
                 self._poll_single(values, now)
             elif edge and not self.active and self.pending is None:
                 if not was_safe or not self.state.safety:
@@ -369,9 +389,11 @@ class AxisPanel:
             if runtime._reject_pending_ng():
                 raise ValueError("请先处理 NG 锁定")
             runtime._reload_runtime_context()
-            roles = runtime._required_roles()
+            workflow, roles = resolve_workflow(runtime, runtime._required_roles())
             plan = runtime_capture_plan(runtime, configured_roles=roles)
             channels = [c.to_mapping() for c in plan.channels_for_roles(roles)]
+            if workflow:
+                channels = workflow.order_channels(channels, roles)
             from .execution import _precheck_for_capture_channels
             ok, reason = _precheck_for_capture_channels(runtime, channels)
             if not ok:
@@ -379,6 +401,8 @@ class AxisPanel:
             if self.draining:
                 return
             cycle = _new_cycle(runtime, store, "servo", [c["role"] for c in channels])
+            if workflow:
+                cycle.workflow = workflow
             if set(cycle.points) != set(roles):
                 raise ValueError("示教通道与检测通道不一致")
             if self.single_cycle:

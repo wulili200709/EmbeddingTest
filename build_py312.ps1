@@ -99,6 +99,12 @@ $exeDir = $buildPaths.BuildPath
 if (-not (Test-Path -LiteralPath $exeDir)) {
     throw "Build output directory not found: $exeDir"
 }
+# Never distribute the build workstation's physical camera assignments. Leave an
+# existing installation's device file untouched when a release is copied over it.
+$stagedCameraSettings = Join-Path $exeDir "EmbeddingTest\config\camera_settings.json"
+if (Test-Path -LiteralPath $stagedCameraSettings -PathType Leaf) {
+    Remove-Item -LiteralPath $stagedCameraSettings -ErrorAction Stop
+}
 Copy-Item -LiteralPath $winRingSys -Destination (Join-Path $exeDir "WinRing0x64.sys") -Force
 Write-Host "Copied WinRing0x64.sys to $exeDir"
 

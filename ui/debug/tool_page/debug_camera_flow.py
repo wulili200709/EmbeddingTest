@@ -10,6 +10,7 @@ from typing import Iterator
 
 from PySide6 import QtCore, QtWidgets
 
+from infrastructure.camera_settings_store import CameraSettingsStore
 from ui.debug.tool_page.debug_camera_runtime import (
     MAX_PENDING_SAVES,
     preview_service,
@@ -305,9 +306,13 @@ def _refresh_debug_camera_list(self) -> None:
         for info in infos:
             label = f"{info.serial_number} / {info.model_name or 'UnknownModel'} / {info.transport_layer}"
             self.cmb_debug_camera.addItem(label, info.serial_number)
-        target_serial = preferred_serial or current_serial
-        if target_serial:
-            index = self.cmb_debug_camera.findData(target_serial)
+        if preferred_serial or CameraSettingsStore().device_bindings() is not None:
+            # Do not substitute the first enumerated camera for an offline or empty slot.
+            self.cmb_debug_camera.setCurrentIndex(
+                self.cmb_debug_camera.findData(preferred_serial) if preferred_serial else -1
+            )
+        elif current_serial:
+            index = self.cmb_debug_camera.findData(current_serial)
             if index >= 0:
                 self.cmb_debug_camera.setCurrentIndex(index)
     finally:

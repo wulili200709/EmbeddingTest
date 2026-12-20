@@ -7,6 +7,7 @@ from PySide6 import QtWidgets
 from common.app_paths import writable_embedding_test_root
 from common.camera_roles import CAMERA_ROLES, normalize_camera_role
 from common.safe_io import atomic_write_json, load_json_with_backup
+from infrastructure.camera_settings_store import CameraSettingsStore
 
 
 DEFAULT_ADMIN_PASSWORD = "admin123"
@@ -85,6 +86,8 @@ class PasswordSettingsStore:
 
 
 class TowerLightSettingsStore:
+    removed_buzzer_override = False
+
     def path(self) -> Path:
         config_dir = writable_embedding_test_root(__file__) / "config"
         config_dir.mkdir(parents=True, exist_ok=True)
@@ -102,6 +105,7 @@ class TowerLightSettingsStore:
         settings = self.default_settings()
         path = self.path()
         raw = load_json_with_backup(path, default={})
+        self.removed_buzzer_override = isinstance(raw, dict) and raw.get("prefer_device_buzzer") in (1, "1")
 
         if isinstance(raw, dict):
             for key in tuple(settings.keys()):
@@ -398,61 +402,104 @@ def prompt_connect_camera_bindings(
     cam3_serial: str = "",
     cam4_serial: str = "",
     enabled_roles: list[str] | None = None,
-    visible_roles: list[str] | None = None,
     physical_roles_only: bool = False,
-) -> tuple[dict[str, str], list[str]] | None:
+    device_configured: bool = False,
+) -> tuple[dict[str, str], list[str] | None] | None:
     dialog = QtWidgets.QDialog(parent)
     dialog.setWindowTitle("连接相机")
-    dialog.setMinimumWidth(420)
-    _apply_dialog_theme(dialog)
+    dialog.setMinimumWidth(530)
+    dialog.setStyleSheet(_dialog_style_sheet() + """
+        QCheckBox {color:#e0e0e0;}
+        QCheckBox:disabled {color:#aaa;}
+        QLineEdit:read-only {background:#333;color:#bbb;}
+        QPushButton#connect {background:#2467ad;color:white;}
+        QLabel#hint {color:#b4c3d2;}
+    """)
     layout = QtWidgets.QGridLayout(dialog)
+    layout.setContentsMargins(18, 16, 18, 16)
+    layout.setSpacing(10)
     layout.setColumnStretch(1, 1)
-    layout.addWidget(
-        QtWidgets.QLabel("物理相机" if physical_roles_only else "本产品参与检测"),
-        0,
-        0,
-    )
-    layout.addWidget(QtWidgets.QLabel("相机序列号"), 0, 1)
-
-    enabled = {str(role).strip() for role in (enabled_roles or []) if str(role).strip()}
-    if not enabled:
-        enabled = {"cam1"}
-    visible = {str(role).strip() for role in (visible_roles or []) if str(role).strip()}
+    layout.addWidget(QtWidgets.QLabel("<b>本机相机编号</b>　所有产品共用"), 0, 0, 1, 2)
+    edit = QtWidgets.QCheckBox("编辑本机编号")
+    edit.setChecked(not device_configured)
+    layout.addWidget(edit, 0, 2)
+    layout.addWidget(QtWidgets.QLabel("物理相机"), 1, 0)
+    layout.addWidget(QtWidgets.QLabel("相机序列号"), 1, 1)
+    layout.addWidget(QtWidgets.QLabel("当前产品使用"), 1, 2)
+    enabled = set(enabled_roles if enabled_roles is not None else ["cam1"])
 
     serials_by_role = dict(zip(CAMERA_ROLES, (cam1_serial, cam2_serial, cam3_serial, cam4_serial), strict=True))
     checkboxes = {}
     editors = {}
-    for row, role in enumerate(CAMERA_ROLES, start=1):
-        checkbox = QtWidgets.QCheckBox(role.capitalize())
+    for row, role in enumerate(CAMERA_ROLES, start=2):
+        checkbox = QtWidgets.QCheckBox("使用", objectName=role + "_used")
         checkbox.setChecked(role in enabled)
-        editor = QtWidgets.QLineEdit(serials_by_role[role])
-        editor.setPlaceholderText(f"{role.capitalize()} 序列号")
-        layout.addWidget(checkbox, row, 0)
+        checkbox.setEnabled(not physical_roles_only)
+        editor = QtWidgets.QLineEdit(serials_by_role[role], objectName=role)
+        editor.setPlaceholderText("未安装可留空")
+        editor.setReadOnly(not edit.isChecked())
+        edit.toggled.connect(lambda checked, field=editor: field.setReadOnly(not checked))
+        layout.addWidget(QtWidgets.QLabel(role.capitalize()), row, 0)
         layout.addWidget(editor, row, 1)
-        checkbox.setVisible(not visible or role in visible)
-        editor.setVisible(not visible or role in visible)
+        layout.addWidget(checkbox, row, 2)
         checkboxes[role] = checkbox
         editors[role] = editor
 
-    button_box = QtWidgets.QDialogButtonBox(
-        QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
-    )
+    note = ("当前产品使用的物理相机由「当前产品采集方案」决定。" if physical_roles_only
+            else "勾选本产品需要的相机，未勾选的相机仍保留编号。")
+    layout.addWidget(QtWidgets.QLabel(note, objectName="hint"), 6, 0, 1, 3)
+    warning = QtWidgets.QLabel()
+    warning.setWordWrap(True)
+    warning.setStyleSheet("color:#ffcc80")
+    layout.addWidget(warning, 7, 0, 1, 3)
+    buttons = QtWidgets.QHBoxLayout()
+    save = QtWidgets.QPushButton("仅保存本机编号")
+    buttons.addWidget(save)
+    buttons.addStretch()
+    cancel = QtWidgets.QPushButton("取消")
+    buttons.addWidget(cancel)
+    connect = QtWidgets.QPushButton("连接", objectName="connect")
+    connect.setDefault(True)
+    buttons.addWidget(connect)
+    layout.addLayout(buttons, 8, 0, 1, 3)
+    result = None
 
-    def _accept_selected_roles() -> None:
-        if not any(checkbox.isChecked() for checkbox in checkboxes.values()):
-            QtWidgets.QMessageBox.warning(dialog, "连接相机", "请至少选择一台相机。")
+    def validate():
+        serials = {role: editor.text().strip() for role, editor in editors.items()}
+        try:
+            CameraSettingsStore.validate_device_bindings(serials)
+        except ValueError as exc:
+            warning.setText(str(exc))
+            return None
+        warning.clear()
+        return serials
+
+    def accept(connect_now):
+        nonlocal result
+        serials = validate()
+        if serials is None:
             return
+        roles = [role for role, box in checkboxes.items() if box.isChecked()]
+        if connect_now:
+            if not roles:
+                warning.setText("请至少选择一台相机，或先启用产品采集通道。")
+                return
+            missing = [role for role in roles if not serials[role]]
+            if missing:
+                warning.setText("请填写物理相机序列号　" + "、".join(missing))
+                return
+        result = (serials, roles if connect_now else None)
         dialog.accept()
 
-    button_box.accepted.connect(_accept_selected_roles)
-    button_box.rejected.connect(dialog.reject)
-    layout.addWidget(button_box, len(CAMERA_ROLES) + 1, 0, 1, 2)
-
-    if dialog.exec() != QtWidgets.QDialog.Accepted:
-        return None
-    serials = {role: editor.text().strip() for role, editor in editors.items()}
-    roles = [role for role, checkbox in checkboxes.items() if checkbox.isChecked()]
-    return serials, roles
+    for editor in editors.values():
+        editor.textChanged.connect(validate)
+    validate()
+    save.clicked.connect(lambda: accept(False))
+    connect.clicked.connect(lambda: accept(True))
+    cancel.clicked.connect(dialog.reject)
+    dialog.exec()
+    dialog.deleteLater()
+    return result
 
 
 def prompt_tower_light_settings(
@@ -460,56 +507,130 @@ def prompt_tower_light_settings(
     *,
     current_settings: dict[str, int],
 ) -> dict[str, int] | None:
+    from PySide6 import QtCore
+    from services.inspection_workflow import active_source, parse
+    from ui.workflow_dialog import open_workflow
+
     dialog = QtWidgets.QDialog(parent)
-    dialog.setWindowTitle("\u4e09\u8272\u706f\u5e8f\u8bbe\u7f6e")
-    dialog.setMinimumWidth(380)
-    _apply_dialog_theme(dialog)
+    dialog.setWindowTitle("三色灯序设置")
+    dialog.setMinimumWidth(528)
+    dialog.setStyleSheet(_dialog_style_sheet() + """
+        QLabel#product {font-size:16px; font-weight:600; color:#f1f4f7;}
+        QLabel#hint {background:#2c343a; color:#bedff7; padding:10px; border-radius:4px;}
+        QSpinBox:read-only {background:#323538; color:#f3f5f7; border-color:#454b50;}
+        QPushButton[link="true"] {background:#32455b; border-color:#46668a; color:#cbe6ff; padding:5px 10px;}
+        QPushButton[link="true"]:hover {background:#405c7c; border-color:#79b9f2;}
+    """)
+    grid = QtWidgets.QGridLayout(dialog)
+    grid.setContentsMargins(18, 16, 18, 16)
+    grid.setHorizontalSpacing(14)
+    grid.setVerticalSpacing(10)
+    grid.setColumnStretch(1, 1)
+    product_dir = getattr(getattr(parent, "session", None), "product_dir", None)
+    title = QtWidgets.QLabel(objectName="product")
+    title.setTextFormat(QtCore.Qt.PlainText)
+    grid.addWidget(title, 0, 0, 1, 4)
+    hint = QtWidgets.QLabel(objectName="hint")
+    hint.setTextFormat(QtCore.Qt.PlainText)
+    hint.setWordWrap(True)
+    grid.addWidget(hint, 5, 0, 1, 4)
+    buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    grid.addWidget(buttons, 6, 0, 1, 4)
 
-    layout = QtWidgets.QFormLayout(dialog)
-    layout.setContentsMargins(16, 14, 16, 14)
-    layout.setSpacing(10)
-
-    ok_spin = QtWidgets.QSpinBox()
-    ok_spin.setRange(10, 10000)
-    ok_spin.setSingleStep(10)
-    ok_spin.setSuffix(" ms")
-    ok_spin.setValue(max(10, int(current_settings.get("ok_flash_ms", 200))))
-    layout.addRow("\u7eff\u706f\u65f6\u957f", ok_spin)
-
-    ng_spin = QtWidgets.QSpinBox()
-    ng_spin.setRange(10, 10000)
-    ng_spin.setSingleStep(10)
-    ng_spin.setSuffix(" ms")
-    ng_spin.setValue(max(10, int(current_settings.get("ng_flash_ms", 200))))
-    layout.addRow("\u7ea2\u706f\u65f6\u957f", ng_spin)
-
-    buzzer_spin = QtWidgets.QSpinBox()
-    buzzer_spin.setRange(0, 10000)
-    buzzer_spin.setSingleStep(10)
-    buzzer_spin.setSuffix(" ms")
-    buzzer_spin.setValue(max(0, int(current_settings.get("ng_buzzer_ms", 500))))
-    layout.addRow("\u8702\u9e23\u5668\u65f6\u957f", buzzer_spin)
-
-    idle_spin = QtWidgets.QSpinBox()
-    idle_spin.setRange(0, 600000)
-    idle_spin.setSingleStep(100)
-    idle_spin.setSuffix(" ms")
-    idle_spin.setValue(max(0, int(current_settings.get("idle_blue_delay_ms", 30000))))
-    layout.addRow("\u56de\u84dd\u7b49\u5f85", idle_spin)
-
-    button_box = QtWidgets.QDialogButtonBox(
-        QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel
+    # Keep the device values separate from the product values shown in read-only rows.
+    defaults = TowerLightSettingsStore().default_settings()
+    device = {key: int(current_settings.get(key, value)) for key, value in defaults.items()}
+    fields = (
+        ("ok_flash_ms", "绿灯时长", "green_ms", "绿灯闪烁", "okFlashDuration"),
+        ("ng_flash_ms", "红灯时长", "red_ms", "红灯闪烁", "ngFlashDuration"),
+        ("ng_buzzer_ms", "NG 蜂鸣时长", "buzzer_ms", "蜂鸣器鸣响", "ngBuzzerDuration"),
+        ("idle_blue_delay_ms", "回蓝等待", None, None, "idleBlueDelay"),
     )
-    button_box.accepted.connect(dialog.accept)
-    button_box.rejected.connect(dialog.reject)
-    layout.addRow(button_box)
+    rows = {}
 
-    if dialog.exec() != QtWidgets.QDialog.Accepted:
-        return None
+    def edit_yaml(action):
+        current = getattr(parent.runtime_ctrl._session, "product_dir", None)
+        if not current or Path(product_dir) != Path(current):
+            QtWidgets.QMessageBox.information(dialog, "产品已切换", "请重新打开三色灯序设置。")
+            dialog.reject()
+            return
+        open_workflow(parent, focus_action=action)
+        refresh()
 
-    return {
-        "ok_flash_ms": int(ok_spin.value()),
-        "ng_flash_ms": int(ng_spin.value()),
-        "ng_buzzer_ms": int(buzzer_spin.value()),
-        "idle_blue_delay_ms": int(idle_spin.value()),
-    }
+    for index, (key, label, attr, action, name) in enumerate(fields, 1):
+        spin = QtWidgets.QSpinBox()
+        spin.setObjectName(name)
+        spin.setMinimumWidth(135)
+        spin.setRange(10 if key in ("ok_flash_ms", "ng_flash_ms") else 0, 10000 if attr else 600000)
+        spin.setSingleStep(10 if attr else 100)
+        spin.setSuffix(" ms")
+        spin.setValue(device[key])
+        source = QtWidgets.QLabel()
+        source.setObjectName(name + "Source")
+        link = QtWidgets.QPushButton("打开 YAML 流程")
+        link.setProperty("link", True)
+        link.setObjectName(name + "Yaml")
+        link.setAutoDefault(False)
+        link.clicked.connect(lambda checked=False, target=action: edit_yaml(target))
+        grid.addWidget(QtWidgets.QLabel(label), index, 0)
+        grid.addWidget(spin, index, 1)
+        grid.addWidget(source, index, 2)
+        grid.addWidget(link, index, 3)
+        rows[key] = (spin, source, link)
+
+    def refresh():
+        flow = None
+        error = ""
+        try:
+            text = active_source(Path(product_dir)) if product_dir else None
+            if text is not None:
+                flow = parse(text)
+        except (OSError, ValueError) as exc:
+            error = f"无法确认生效时长，请先检查产品 YAML。{exc}"
+        io_only = flow is not None and flow.io_only
+        title.setText(f"当前产品   {Path(product_dir).name}" if product_dir else "本机设置")
+        fixed_any = False
+        axis = getattr(getattr(parent, "runtime_ctrl", None), "io_profile", "") == "axis"
+        for key, _, attr, action, _ in fields:
+            spin, source, link = rows[key]
+            fixed = getattr(flow, attr, None) if attr else None
+            if not spin.isReadOnly():
+                device[key] = spin.value()
+            if not attr and axis:
+                value, origin = 0, "双轴立即回蓝"
+            elif fixed is not None:
+                fixed_any = True
+                value, origin = fixed, "产品 YAML"
+            else:
+                value, origin = device[key], "本机设置"
+            readonly = fixed is not None or (not attr and axis) or bool(error)
+            spin.setReadOnly(readonly)
+            symbols = QtWidgets.QAbstractSpinBox.ButtonSymbols
+            spin.setButtonSymbols(symbols.NoButtons if readonly else symbols.UpDownArrows)
+            spin.setValue(value)
+            source.setText(origin)
+            source.setStyleSheet("color:#aaccff" if fixed is not None else "color:#c0cfcd")
+            link.setVisible(fixed is not None or (bool(error) and key == "ng_buzzer_ms"))
+            link.setToolTip(f"在结果处理中修改「{action}」" if not error else "检查产品 YAML")
+        buttons.button(QtWidgets.QDialogButtonBox.Ok).setEnabled(not error)
+        if error:
+            hint.setText(error)
+        elif io_only:
+            hint.setText("当前产品只执行 I/O 流程，不判定 OK 或 NG。此处修改的是本机检测设置。")
+        elif fixed_any:
+            hint.setText("产品 YAML 指定的时长在此只读。点击对应行的「打开 YAML 流程」修改数值，"
+                         "校验后启用到当前产品。填「跟随设备」可改用本机设置。")
+        else:
+            hint.setText("本机设置对未指定时长的检测产品生效。NG 蜂鸣时长设为 0 ms 可关闭蜂鸣。")
+        dialog.adjustSize()
+
+    refresh()
+    try:
+        if dialog.exec() != QtWidgets.QDialog.Accepted:
+            return None
+        return {key: device[key] if spin.isReadOnly() else spin.value()
+                for key, (spin, _, _) in rows.items()}
+    finally:
+        dialog.deleteLater()

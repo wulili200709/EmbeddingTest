@@ -9,6 +9,7 @@ from ui.tool_icons import tool_icon
 
 from .support import BrandBannerWidget, shell_icon
 from .motion_bar import MotionBar
+from .product_io_page import ProductIOPage
 
 
 SP = QtWidgets.QStyle.StandardPixmap
@@ -121,6 +122,10 @@ def build_main_window_ui(window) -> None:
     window.motion_bar = MotionBar(window)
     content_layout.addWidget(window.motion_bar)
     window.main_pages = QtWidgets.QStackedWidget()
+    # QStackedWidget includes hidden pages' minimum widths. A long debug path
+    # must not push the live results or the stop/recovery controls off screen.
+    window.main_pages.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Expanding)
+    window.main_pages.setMinimumWidth(660)
     content_layout.addWidget(window.main_pages, 1)
     outer.addWidget(content, 1)
     root_layout.addWidget(body, 1)
@@ -132,6 +137,8 @@ def build_main_window_ui(window) -> None:
     window.runtime_page.edit_release_password.setText(window._release_password)
     window.runtime_page.set_camera_layout_settings(window._runtime_mode_settings)
     window.main_pages.addWidget(window.runtime_page)
+    window.product_io_page = ProductIOPage(window)
+    window.main_pages.addWidget(window.product_io_page)
 
     window._bottom_status_bar = QtWidgets.QStatusBar()
     window._bottom_status_bar.setSizeGripEnabled(False)

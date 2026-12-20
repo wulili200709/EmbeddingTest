@@ -80,12 +80,13 @@ def refresh_sample_paths(owner) -> None:
 
 
 def open_settings(owner) -> None:
+    from infrastructure.camera_settings_store import CameraSettingsStore
     from ui.lens_correction_dialog import open_lens_correction_settings
 
-    data = owner.session.load_session()
+    serials = CameraSettingsStore().device_bindings()
     open_lens_correction_settings(
         owner, owner.session.product_dir, owner.configured_camera_roles(),
-        data.runtime_camera_serials,
+        serials if serials is not None else owner.session.load_session().runtime_camera_serials,
     )
 
 

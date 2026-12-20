@@ -6,6 +6,8 @@ import math
 import cv2
 import numpy as np
 
+from common.localization_methods import TemplateMatchMiss
+
 from .core.template_core import (
     angle_deg_to_label, build_mask_from_rects, load_class_source_assets, make_class_source_payload,
     roi_level_shapes_from_image, sync_levels_from_level0,
@@ -134,7 +136,7 @@ class GradientDetector(ShapeLikeDetector):
     def best_match(self, scene, recipe, scene_mask):
         class_id, = self.class_ids()
         if recipe.class_id and recipe.class_id != class_id:
-            raise RuntimeError("match failure")
+            raise RuntimeError(f"梯度模板类别与配方不一致，模型为 {class_id}，配方为 {recipe.class_id}")
         source = self.class_sources[class_id]
         pose = source["pose_infos"]["ui"]
         # The contour editor specifies OpenCV angles (positive counterclockwise).
@@ -160,4 +162,4 @@ class GradientDetector(ShapeLikeDetector):
             return Match(round(x), round(y), hit.score * 100, class_id, 0, backend="gradient",
                          refined_quad=list(hit.quad), refined_scale=hit.scale,
                          refined_angle_deg=-hit.angle, roi_transform=transform)
-        raise RuntimeError("match failure")
+        raise TemplateMatchMiss("match failure")

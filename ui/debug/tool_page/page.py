@@ -311,6 +311,7 @@ class ToolPage(QtWidgets.QWidget):
             ("btn_debug_close_io", tr("debug.close_io_debug")),
             ("btn_debug_refresh_io", tr("debug.refresh_dido")),
             ("btn_debug_io_labels", tr("debug.edit_io_labels")),
+            ("btn_debug_io_test", tr("action.io_test")),
             ("btn_debug_lamp_auto", tr("debug.lamp_test.restore")),
         ):
             widget = getattr(self, attr, None)
@@ -1072,6 +1073,7 @@ class ToolPage(QtWidgets.QWidget):
         has_permission = getattr(self.window(), "_has_permission", None)
         allowed = not callable(has_permission) or has_permission("io.debug")
         self.btn_debug_io_labels.setEnabled(allowed)
+        self.btn_debug_io_test.setEnabled(allowed)
         if not allowed or not self._runtime_io_ready or self._debug_io_controller is not self._runtime_io_controller:
             finish_lamp_test(self)
         if not allowed:
@@ -1620,6 +1622,8 @@ class ToolPage(QtWidgets.QWidget):
         footer_layout.addWidget(self.lbl_footer_algo)
         footer_layout.addStretch(1)
         self.lbl_footer_product_dir = QtWidgets.QLabel("")
+        self.lbl_footer_product_dir.setMinimumWidth(80)
+        self.lbl_footer_ref.setMinimumWidth(80)
         self.lbl_footer_product_dir.setStyleSheet(f"color:{_TEXT_DIM};font-size:11px;")
         footer_layout.addWidget(self.lbl_footer_product_dir)
         root.addWidget(footer)
@@ -1803,6 +1807,8 @@ class ToolPage(QtWidgets.QWidget):
         algo = self.current_algorithm_display_name() if hasattr(self, "cmb_algorithm") else ""
         self.lbl_footer_algo.setText(f"{tr('debug.algorithm')}: {algo}" if algo else "")
         self.lbl_footer_product_dir.setText(f"{tr('debug.product_dir')}: {self.session.product_dir}")
+        self.lbl_footer_product_dir.setToolTip(self.lbl_footer_product_dir.text())
+        self.lbl_footer_ref.setToolTip(self.lbl_footer_ref.text())
 
     # ------------------------------------------------------------------
     # 列表刷新

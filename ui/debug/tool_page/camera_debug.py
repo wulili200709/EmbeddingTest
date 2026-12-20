@@ -90,7 +90,11 @@ def _debug_capture_light_index(tool_page, role: object = None) -> int:
 
 def _load_debug_role_binding(tool_page, role: str) -> str:
     role_text = _debug_physical_camera_role(tool_page, role)
-    preferred_serial = str(CameraSettingsStore().serial_for_role(role_text) or "").strip()
+    store = CameraSettingsStore()
+    bindings = store.device_bindings()
+    if bindings is not None:
+        return bindings[role_text]
+    preferred_serial = str(store.serial_for_role(role_text) or "").strip()
     if preferred_serial:
         return preferred_serial
     preferred_serial = str(tool_page._camera_settings_store.serial_for_role(role_text) or "").strip()
@@ -116,12 +120,10 @@ def _apply_debug_role_binding_to_camera_combo(tool_page) -> None:
         return
     role = tool_page._selected_debug_camera_role()
     preferred_serial = tool_page._load_debug_role_binding(role)
-    if not preferred_serial:
-        preferred_serial = CameraSettingsStore().serial_for_role(role)
-    if not preferred_serial:
+    if not preferred_serial and CameraSettingsStore().device_bindings() is None:
         return
-    index = combo.findData(preferred_serial)
-    if index >= 0 and combo.currentIndex() != index:
+    index = combo.findData(preferred_serial) if preferred_serial else -1
+    if combo.currentIndex() != index:
         combo.blockSignals(True)
         combo.setCurrentIndex(index)
         combo.blockSignals(False)

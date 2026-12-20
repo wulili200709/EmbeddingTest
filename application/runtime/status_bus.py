@@ -165,8 +165,13 @@ def _emit_runtime_context(runtime) -> None:
     runtime.activeCameraRolesChanged.emit(runtime._connected_roles())
     runtime.physicalCameraRolesChanged.emit(physical_connected_roles(runtime))
     runtime.physicalCameraBindingsChanged.emit(physical_connected_bindings(runtime))
-    runtime.inspectionItemsChanged.emit(runtime._last_runtime_result.item_rows())
-    runtime.cameraResultsChanged.emit(runtime._last_runtime_result.camera_result_map())
+    rows = runtime._last_runtime_result.item_rows()
+    cameras = runtime._last_runtime_result.camera_result_map()
+    if runtime._last_runtime_result.final_result == "INTERRUPTED":
+        rows = [dict(row, status_kind="pending", status_text="") for row in rows]
+        cameras = {}
+    runtime.inspectionItemsChanged.emit(rows)
+    runtime.cameraResultsChanged.emit(cameras)
     runtime.durationChanged.emit(int(getattr(runtime._last_runtime_result, "duration_ms", 0) or 0))
     timing_payload = dict(runtime._last_runtime_result.timing_breakdown() or {})
     if not timing_payload.get("capture_ms"):

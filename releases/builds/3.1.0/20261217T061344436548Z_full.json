@@ -1,0 +1,221 @@
+{
+  "schema_version": 1,
+  "record_id": "20261217T061344436548Z_full",
+  "status": "built",
+  "product_name": "LC System",
+  "version": "3.1.0",
+  "windows_version": [
+    3,
+    1,
+    0,
+    0
+  ],
+  "build_id": "20261217T061344436548Z",
+  "built_at_utc": "2026-12-17T06:13:44+00:00",
+  "python_version": "3.12.6",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "source": {
+    "commit": "45d6ecbdd7935bb7d972e00589a756b3f31da7e5",
+    "branch": "backup/embeddingtest-local",
+    "dirty": true,
+    "working_tree_changes": [
+      "M LC_System.spec",
+      " M VERSION",
+      " M application/runtime/axis_panel.py",
+      " M application/runtime/controller.py",
+      " M application/runtime/execution.py",
+      " M application/runtime/hardware.py",
+      " M application/runtime/motion.py",
+      " M build_py312.ps1",
+      " M common/localization_methods.py",
+      " M devices/tower_light_controller.py",
+      " M infrastructure/camera_settings_store.py",
+      " M ncc/locator.py",
+      " M releases/VERSION_HISTORY.txt",
+      " M releases/history.json",
+      " M releases/notes/3.0.9.json",
+      " M requirements.txt",
+      " M services/automatic_motion.py",
+      " M services/inspection_runtime.py",
+      " M services/inspection_scheduler.py",
+      " M services/run_state.py",
+      " M shape/core/roi_follow.py",
+      " M shape/gradient_detector.py",
+      " M tests/test_automatic_motion.py",
+      " M tests/test_foot_pedal_trigger.py",
+      " M tests/test_io_panel_lamps.py",
+      " M tests/test_motion_bar.py",
+      " M tests/test_shape_gradient_tool.py",
+      " M ui/debug/tool_page/camera_debug.py",
+      " M ui/debug/tool_page/debug_camera_flow.py",
+      " M ui/debug/tool_page/io_debug_view.py",
+      " M ui/debug/tool_page/lens_correction_flow.py",
+      " M ui/debug/tool_page/page.py",
+      " M ui/i18n.py",
+      " M ui/manual_motion_preview.py",
+      " M ui/runtime/runtime_mode_pyside6.py",
+      " M ui/shell/chrome.py",
+      " M ui/shell/dialogs.py",
+      " M ui/shell/layout.py",
+      " M ui/shell/main_window.py",
+      " M ui/shell/motion_bar.py",
+      " M ui/shell/runtime_bridge.py",
+      " M ui/shell/support.py",
+      " M ui/tool_icons.py",
+      "?? application/runtime/axis_recovery.py",
+      "?? application/runtime/io_test.py",
+      "?? application/runtime/product_io.py",
+      "?? application/runtime/workflow.py",
+      "?? config/defaults/workflows/",
+      "?? docs/YAML检测流程试用说明.md",
+      "?? docs/YAML设备配置与统一控制架构评估.md",
+      "?? docs/examples/",
+      "?? docs/images/",
+      "?? docs/独立IO测试流程.md",
+      "?? releases/builds/3.1.0/",
+      "?? releases/notes/3.1.0.json",
+      "?? run_io_test_demo.bat",
+      "?? run_workflow_demo.bat",
+      "?? services/inspection_workflow.py",
+      "?? services/io_test.py",
+      "?? services/workflow_io.py",
+      "?? tests/test_axis_recovery.py",
+      "?? tests/test_device_camera_bindings.py",
+      "?? tests/test_inspection_workflow.py",
+      "?? tests/test_io_test_dialog.py",
+      "?? tests/test_product_io.py",
+      "?? tests/test_runtime_order_number.py",
+      "?? ui/axis_recovery_dialog.py",
+      "?? ui/io_test_dialog.py",
+      "?? ui/shell/product_io_page.py",
+      "?? ui/workflow_dialog.py"
+    ],
+    "source_sha256": "e76400537752628d9752af730e7b57bd353c46f23ce4920edb52836560c50eba",
+    "recent_commits": [
+      {
+        "commit": "45d6ecbdd7935bb7d972e00589a756b3f31da7e5",
+        "date": "2026-12-15T22:39:51+08:00",
+        "subject": "backup two axis"
+      },
+      {
+        "commit": "d84c1570f484a8f7f5a8490aab54acbaad9d0133",
+        "date": "2026-12-07T16:41:26+08:00",
+        "subject": "update no ng box io"
+      },
+      {
+        "commit": "8ddadef6d4f1befff636f8abc95834bf87473950",
+        "date": "2026-11-27T15:00:08+08:00",
+        "subject": "upgrade to V3.0.8"
+      },
+      {
+        "commit": "d178cbad084ca8257940df32ac917dd7634122b2",
+        "date": "2026-11-25T17:35:03+08:00",
+        "subject": "add new function in shapemodel for group search"
+      },
+      {
+        "commit": "f70ba832ff25f5e00813bca6fbdf7dae87a6baab",
+        "date": "2026-11-25T16:45:15+08:00",
+        "subject": "chore: stop tracking generated reports"
+      },
+      {
+        "commit": "437ef1ad7bbfb353154c11d792c24e2b416dcb7b",
+        "date": "2026-11-22T15:56:27+08:00",
+        "subject": "add yolon for class"
+      },
+      {
+        "commit": "555efd0368a46becffef3a4e530d393022c277c6",
+        "date": "2026-11-20T16:24:28+08:00",
+        "subject": "update"
+      },
+      {
+        "commit": "716079580e66e55b5bbafbecf2985a895566f062",
+        "date": "2026-10-10T09:39:38+08:00",
+        "subject": "backup"
+      },
+      {
+        "commit": "7c954e018c9c822fb06b92a65c270d2022b0e124",
+        "date": "2026-09-06T07:47:43+08:00",
+        "subject": "update 多针尖检测"
+      },
+      {
+        "commit": "a5c0b5ef26bc8b6d8c45022ec03c8635df39d7ec",
+        "date": "2026-09-05T18:00:47+08:00",
+        "subject": "针点检测和多针点检测"
+      },
+      {
+        "commit": "f9646ce4c04c5ebe972fa2de9d0ca0e9caaa4030",
+        "date": "2026-09-04T13:52:32+08:00",
+        "subject": "update mainlite"
+      },
+      {
+        "commit": "afdbd9ca94786841b7fe481f4f1a8c774ee70e38",
+        "date": "2026-08-31T16:07:17+08:00",
+        "subject": "Remove node_modules folder from repository"
+      },
+      {
+        "commit": "fe018c6d52f68d32d8deb2531ffaeb0f804be010",
+        "date": "2026-08-31T15:59:57+08:00",
+        "subject": "优化训练不重新匹配模板只根据ROI当前标注得训练,标注页面支持平移"
+      },
+      {
+        "commit": "fca649463fab3ebc591289e8610ec8b261e2e0fe",
+        "date": "2026-08-20T10:35:07+08:00",
+        "subject": "Remove BUG folder"
+      },
+      {
+        "commit": "90ce99ea2c5725e3db15422cba35152e7cf8d528",
+        "date": "2026-08-20T10:32:24+08:00",
+        "subject": "version 3.0.3"
+      },
+      {
+        "commit": "318798d2cdc82318096620f05b027c78ad77cd6b",
+        "date": "2026-08-18T10:22:35+08:00",
+        "subject": "三通道切换到两通道运行界面显示通道3的bug"
+      },
+      {
+        "commit": "a32e4f1719198c784052b93f34fce03f52fb39c5",
+        "date": "2026-08-11T11:11:37+08:00",
+        "subject": "optimize three cameras sequence"
+      },
+      {
+        "commit": "3b1317494b0b170b16c15dafc70d9ab6edc273a2",
+        "date": "2026-08-07T22:30:03+08:00",
+        "subject": "optimize multi cmeras"
+      },
+      {
+        "commit": "bf7841fc1bbb13b5657495a3268525e87e893072",
+        "date": "2026-08-07T13:44:30+08:00",
+        "subject": "optimize speed using chunk in CPU"
+      },
+      {
+        "commit": "2035a433bf7a41dd420d0f6f1aee80e9ae71e42b",
+        "date": "2026-08-07T10:36:28+08:00",
+        "subject": "fix open mvs and refresh time"
+      }
+    ],
+    "previous_release_commit": "45d6ecbdd7935bb7d972e00589a756b3f31da7e5",
+    "changes_since_previous_release": []
+  },
+  "release_notes": {
+    "version": "3.1.0",
+    "date": "2026-12-16",
+    "changes": [
+      "支持从两种示例或当前产品生成流程，单步预演 OK 和 NG 分支，按产品启用通道顺序及灯光和蜂鸣器时长，并可备份和恢复原流程。",
+      "连接相机窗口可一次保存本机四个物理相机的序列号，新建和切换产品自动沿用，产品各自保留检测通道、光源和曝光设置。",
+      "普通工位可选择触发输入，普通与双轴流程可按映射名称等待或判断输入、控制输出和脉冲，提供点位表、I/O 示例及超时和分支预演。",
+      "双轴检测中未找到模板时仅将当前点判为 NG，继续检测其余点，按产品设置返回避让点后汇总结果，设备异常仍会中止本轮。",
+      "可用 YAML 设置亮灯时长、间隔、等待输入和条件分支，支持模拟或确认后实机运行一次、查看日志和中途停止，无需拍照或移动双轴。",
+      "检测流程窗口可将试灯 YAML 启用到产品，在运行界面由脚踏等输入逐次触发，显示点位和执行日志，支持中途停止，无需相机或轴定位。",
+      "信号别名和输出动作可填写 DO0 至 DO15，按本机映射核对用途和有效电平，独立测试可在空闲时试三色灯，产品流程仍保护系统输出。",
+      "在实体双轴运行页右上角核对并清除轴报警，单独确认后返回当前产品已示教的避让点，回位完成后等待重新触发检测。",
+      "运行页将当前产品名作为订单号显示在锁定状态旁，切换产品时同步更新，长名称悬停可看全名，纯 I/O 运行页也标明订单号。"
+    ]
+  },
+  "recorded_at": "2026-12-17T14:23:53+08:00",
+  "release_folder": "C:\\Users\\goney\\Desktop\\MatchTemplate2\\EmbeddingTest\\artifacts\\packages\\full\\LC System V3.1.0-20261217_142352_9239878",
+  "executable": {
+    "name": "LC System.exe",
+    "size_bytes": 68779294,
+    "sha256": "78d8768182f63da72ab7ac15f90325c81bb690b9748c5ba42976c2e51a1191f1"
+  }
+}

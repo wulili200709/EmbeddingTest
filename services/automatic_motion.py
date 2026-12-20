@@ -64,6 +64,63 @@ class _StartupTrace:
             pass
 
 
+def read_position_plan(store, roles, *, simulated):
+    data = store.read_strict(store.points_path)
+    points = data.get("simulation" if simulated else "absolute", {})
+    machine = store.read_strict(store.machine_path)
+    defaults = [{"lower": -10000, "upper": 10000}] * 2 if simulated else []
+    rows = machine.get("simulation_axes" if simulated else "axes", defaults)
+    if not isinstance(rows, list) or len(rows) != 2:
+        raise ValueError("请先保存两根轴的设备参数")
+    axes = [AxisSettings(**row) for row in rows]
+    targets = {}
+    if not roles or len(set(roles)) != len(roles):
+        raise ValueError("自动轴定位需要有效且不重复的检测通道")
+    for role in roles:
+        pair = points.get(role)
+        if not isinstance(pair, list) or len(pair) != 2 or any(type(n) is not int for n in pair):
+            raise ValueError(f"{role} 缺少有效的双轴绝对位置示教点")
+        for axis, position in zip(axes, pair):
+            axis.check_position(position)
+        targets[role] = tuple(pair)
+    park, enabled = store.park_point(simulated, data=data)
+    park_target = park if enabled else None
+    if park_target is not None:
+        for axis, position in zip(axes, park_target):
+            axis.check_position(position)
+    return axes, targets, park_target
+
+
+def enable_and_release_pair(motion, check, report, *, trace=None):
+    """Common two-drive preflight, ordered enable and brake release. Never clears alarms."""
+    samples = motion.snapshots()
+    if trace is not None:
+        trace.record("使能前复核", samples)
+    for index, sample in enumerate(samples):
+        validate_enable_sample(index, sample)
+    for index in range(2):
+        check()
+        report(f"enabling_{index + 1}", samples)
+        samples = motion.enable(index, trace=trace, require_pair=True)
+    report("enabled", samples)
+    for index in range(2):
+        check()
+        motion.brake(index, True, require_pair=True)
+    while time.monotonic() < max(motion.release_at):
+        check()
+        time.sleep(0.02)
+    check()
+    samples = motion.snapshots()
+    for index, sample in enumerate(samples):
+        validate_enable_sample(index, sample, must_stay_enabled=True)
+        motion.axes[index].check_position(sample.ip)
+        if not motion.released[index]:
+            raise RuntimeError(f"轴{index + 1}松闸状态未确认")
+    check()
+    report("axes_ready", samples)
+    return samples
+
+
 class AutomaticMotionCycle:
     def __init__(self, motion, store, roles, *, mode, safety_check, stop_requested, log, progress=None):
         self.motion = motion
@@ -79,32 +136,13 @@ class AutomaticMotionCycle:
         self.monitor_stop = threading.Event()
         self.monitor = None
         self.safety_error = ""
+        # Only a sampled safety input can identify a light-curtain stop. A
+        # cancellation, timeout or drive error by itself is not sufficient.
+        self.safety_input_loss = ""
         self.targets = None
         self.returning = False
         self.started = False
-        data = store.read_strict(store.points_path)
-        points = data.get("simulation" if self.simulated else "absolute", {})
-        machine = store.read_strict(store.machine_path)
-        defaults = [{"lower": -10000, "upper": 10000}] * 2 if self.simulated else []
-        rows = machine.get("simulation_axes" if self.simulated else "axes", defaults)
-        if not isinstance(rows, list) or len(rows) != 2:
-            raise ValueError("请先保存两根轴的设备参数")
-        self.axes = [AxisSettings(**row) for row in rows]
-        self.points = {}
-        if not roles or len(set(roles)) != len(roles):
-            raise ValueError("自动轴定位需要有效且不重复的检测通道")
-        for role in roles:
-            pair = points.get(role)
-            if not isinstance(pair, list) or len(pair) != 2 or any(type(n) is not int for n in pair):
-                raise ValueError(f"{role} 缺少有效的双轴绝对位置示教点")
-            for axis, position in zip(self.axes, pair):
-                axis.check_position(position)
-            self.points[role] = tuple(pair)
-        park, enabled = store.park_point(self.simulated, data=data)
-        self.park_target = park if enabled else None
-        if self.park_target is not None:
-            for axis, position in zip(self.axes, self.park_target):
-                axis.check_position(position)
+        self.axes, self.points, self.park_target = read_position_plan(store, roles, simulated=self.simulated)
 
     def report(self, stage, samples=None, *, detail=""):
         if samples is not None:
@@ -149,7 +187,7 @@ class AutomaticMotionCycle:
     def _start(self, trace):
         self.report("connecting")
         if self.motion.drives or self.motion.fault:
-            raise RuntimeError("轴状态待确认，请先进入双轴手动调试处理并重新连接核对")
+            raise RuntimeError("轴状态待确认，请使用运行页「双轴安全复位」核对，停止或抱闸未完成时请先现场处理")
         self.motion.cancel.clear()
         self.check()
         self.started = True
@@ -177,30 +215,7 @@ class AutomaticMotionCycle:
                 self.log(f"[motion] 轴{index + 1} 检测到单独 STO 报警，尝试清除")
                 readback = self.motion.reset_sto(index)
                 trace.record(f"轴{index + 1}清警后", (readback,), index)
-        samples = self.motion.snapshots()
-        trace.record("使能前复核", samples)
-        for index, sample in enumerate(samples):
-            validate_enable_sample(index, sample)
-        for index in range(2):
-            self.check()
-            self.report(f"enabling_{index + 1}", samples)
-            samples = self.motion.enable(index, trace=trace, require_pair=True)
-        self.report("enabled", samples)
-        for index in range(2):
-            self.check()
-            self.motion.brake(index, True, require_pair=True)
-        while time.monotonic() < max(self.motion.release_at):
-            self.check()
-            time.sleep(0.02)
-        self.check()
-        samples = self.motion.snapshots()
-        for index, sample in enumerate(samples):
-            validate_enable_sample(index, sample, must_stay_enabled=True)
-            self.axes[index].check_position(sample.ip)
-            if not self.motion.released[index]:
-                raise RuntimeError(f"轴{index + 1}松闸状态未确认")
-        self.check()
-        self.report("axes_ready", samples)
+        enable_and_release_pair(self.motion, self.check, self.report, trace=trace)
 
     def move_to(self, role):
         self._position(role, self.points[role])
@@ -239,6 +254,14 @@ class AutomaticMotionCycle:
             raise RuntimeError(f"{label}轴位置或就绪状态发生变化，本轮中止")
         self.positions = (samples[0].ip, samples[1].ip)
 
+    def verify_park_stop(self, samples):
+        if (not samples or len(samples) != 2 or self.role != PARK_ROLE
+                or self.targets != self.park_target
+                or any(s.ip != target or not s.stopped_for_reset or s.alarm_reason
+                       for s, target in zip(samples, self.park_target))):
+            self.motion.fault = "停止后避让点位置或状态未确认，请核对双轴"
+            raise RuntimeError(self.motion.fault)
+
     def finish(self):
         if not self.started:
             return
@@ -251,6 +274,7 @@ class AutomaticMotionCycle:
                 except Exception:
                     # Losing a log entry must not change a successful shutdown into a motion fault.
                     pass
+            return final_samples
         finally:
             self.motion.guard = None
             self.monitor_stop.set()

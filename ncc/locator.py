@@ -18,6 +18,7 @@ from algorithms.labelme import (
     upsert_labelme_shapes,
 )
 from common.camera_roles import DEFAULT_CAMERA_ROLE, normalize_camera_role
+from common.localization_methods import TemplateMatchMiss
 from services import lens_correction
 from shape.core.recipe_labels import clearable_roi_labels
 
@@ -344,7 +345,7 @@ def autogen_roi_json_from_ncc_timed(
 
     if not response.matches:
         _delete_current_ncc_roi_shapes(tgt_img_path, active_model)
-        raise RuntimeError("NCC did not find any match.")
+        raise TemplateMatchMiss("NCC did not find any match.")
 
     _delete_stale_ncc_roi_shapes(tgt_img_path, active_model)
 
@@ -408,7 +409,7 @@ def autogen_runtime_roi_shapes_timed(
             compiled.close()
 
     if not response.matches:
-        raise RuntimeError("NCC did not find any match.")
+        raise TemplateMatchMiss("NCC did not find any match.")
 
     total_ms = (time.perf_counter() - total_t0) * 1000.0
     return NccRuntimeAutogenRun(

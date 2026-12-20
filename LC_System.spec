@@ -216,6 +216,7 @@ if reuse:
         raise SystemExit(42)
 else:
     hiddenimports = [
+        "yaml",
         "algorithms.api",
         "algorithms.embedding",
         "algorithms.embedding_core",

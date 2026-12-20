@@ -5,6 +5,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import time
 import unittest
@@ -15,6 +16,7 @@ import numpy as np
 from PySide6 import QtCore, QtWidgets
 
 from algorithms.image_io import imwrite
+from common.localization_methods import TemplateMatchMiss, is_template_match_miss
 from shape.core import locator
 from shape.core.recipe import load_recipe
 from shape.core.template_core import MaskRect, RoiRect
@@ -27,6 +29,23 @@ class ShapeGradientToolTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+    def test_no_detection_is_a_point_miss_but_wrong_template_class_is_an_error(self):
+        image = np.zeros((200, 240, 3), np.uint8)
+        cv2.putText(image, "R7", (20, 145), cv2.FONT_HERSHEY_SIMPLEX, 3, (255, 255, 255), 7)
+        detector = GradientDetector.build(dict(
+            class_id="part", roi_img=image, roi_rect=RoiRect(0, 0, 240, 200), mask_rects=[],
+            levels=[4, 8], num_features=64, weak_threshold=30, strong_threshold=60,
+            original_mode="auto", original_editor_levels=None, source_image_path="",
+            pose=dict(angle_start=0, angle_end=0, angle_step=1, scale_start=1, scale_end=1, scale_step=.05),
+        ))
+        recipe = SimpleNamespace(class_id="part", threshold=60, nms_iou=.3)
+        with self.assertRaises(TemplateMatchMiss):
+            detector.best_match(np.zeros_like(image), recipe, None)
+        recipe.class_id = "other"
+        with self.assertRaises(RuntimeError) as mismatch:
+            detector.best_match(image, recipe, None)
+        self.assertFalse(is_template_match_miss(mismatch.exception))
 
     def test_large_template_adds_coarse_levels_to_new_and_existing_models(self):
         image = np.zeros((320, 400, 3), np.uint8)

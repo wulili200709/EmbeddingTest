@@ -103,10 +103,9 @@ def connect_runtime_page(
     runtime_ctrl.durationChanged.connect(runtime_page.set_duration_ms)
     runtime_ctrl.timingBreakdownChanged.connect(runtime_page.set_timing_breakdown)
     runtime_ctrl.cameraViewsCleared.connect(runtime_page.clear_camera_views)
-    runtime_ctrl.previewCycleStarted.connect(
-        runtime_page.begin_camera_preview_cycle,
-        QtCore.Qt.ConnectionType.QueuedConnection,
-    )
+    # Queue worker events automatically, but keep same-thread starts in order
+    # with triggerResultReady so a finished cycle cannot revert to inspecting.
+    runtime_ctrl.previewCycleStarted.connect(runtime_page.begin_camera_preview_cycle)
     runtime_ctrl.activeCameraRolesChanged.connect(runtime_page.set_active_camera_roles)
     runtime_ctrl.physicalCameraRolesChanged.connect(runtime_page.set_physical_camera_roles)
     runtime_ctrl.physicalCameraBindingsChanged.connect(runtime_page.set_physical_camera_bindings)

@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from domain import aggregate_runtime_outcome, recipe_name_from_path
-from common.localization_methods import SHAPE_METHODS, SUPPORTED_LOC_METHODS
+from common.localization_methods import SHAPE_METHODS, SUPPORTED_LOC_METHODS, is_template_match_miss
 from common.algorithm_codes import learning_backbone_storage_code
 from common.camera_roles import configured_camera_roles, camera_index_for_role
 from services import lens_correction
@@ -316,6 +316,10 @@ def _finalize_trigger_outcome(
     detail_text = runtime._last_runtime_result.summary_text()
 
     runtime.recordPathChanged.emit(runtime._last_record_path or "-")
+    interrupted = outcome.final_result == "INTERRUPTED"
+    if interrupted:
+        # Keep the actual measurements in the record, not on the operator display.
+        detail_text = outcome.error_message
     runtime.triggerResultReady.emit(outcome.final_result, detail_text)
     runtime.logAppended.emit(
         _trigger_summary_message(
@@ -330,11 +334,10 @@ def _finalize_trigger_outcome(
 
     # Publish the frame only after final item statuses have reached the UI. The
     # preview renderer can then color the ROI overlays correctly in one pass.
-    for role in current_roles:
-        source = current_preview_frames.get(role)
-        if source is None:
-            source = ""
-        runtime.previewUpdated.emit(role, source)
+    if not interrupted:
+        for role in current_roles:
+            source = current_preview_frames.get(role)
+            runtime.previewUpdated.emit(role, source if source is not None else "")
 
     should_export_captures = _should_export_captures(runtime, outcome.final_result)
     if should_export_captures:
@@ -368,6 +371,12 @@ def _finalize_trigger_outcome(
             event_type="ng_lock",
             result="locked",
             message=detail_text,
+        )
+    elif interrupted:
+        runtime._write_release_log(
+            event_type="park_interrupted",
+            result="stopped",
+            message=outcome.error_message,
         )
     elif outcome.error_message and runtime._lock_on_ng:
         runtime._write_release_log(
@@ -656,12 +665,18 @@ def _apply_capture_channel_camera_settings(runtime, channel: dict) -> str:
     return "configured"
 
 
-def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cycle=None, channels_override=None):
+def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cycle=None, channels_override=None,
+                                    workflow=None, sequence=None):
     from . import controller as runtime_controller_module
 
     panel_owned = motion_cycle is not None and motion_cycle is getattr(runtime, "_panel_cycle", None)
     channels = channels_for_roles(runtime, requested_roles) if channels_override is None else channels_override
-    decision = runtime._scheduler.begin_precheck()
+    if workflow:
+        channels = workflow.order_channels(channels, requested_roles)
+        decision = runtime._scheduler.begin_precheck(
+            capture_order=[camera_index_for_role(c["role"]) for c in channels])
+    else:
+        decision = runtime._scheduler.begin_precheck()
     if not decision.allowed:
         return None
 
@@ -677,10 +692,17 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
 
     started_at = time.perf_counter()
     camera_outcomes = {}
+    verified_for_park = False
     try:
         if motion_cycle is not None and not panel_owned:
             motion_cycle.start()
-        runtime._tower_light_controller.enter_inspecting()
+        if motion_cycle is not None:
+            runtime._tower_light_controller.enter_inspecting(positioned=True)
+        else:
+            runtime._tower_light_controller.enter_inspecting()
+        if sequence and motion_cycle is not None:
+            sequence.motion = motion_cycle
+            sequence.run(sequence.program.gaps[0])
         try:
             runtime.logAppended.emit(
                 "[runtime] single-multi-light channels: "
@@ -693,7 +715,7 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
         except Exception:
             pass
         shared = shared_camera_channels(channels)
-        for channel in channels:
+        for position, channel in enumerate(channels):
             virtual_role = str(channel.get("role", "")).strip()
             physical_role = str(channel.get("physical_role", "")).strip()
             # All positions share the single camera light on this cabinet.
@@ -702,6 +724,11 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
 
             if motion_cycle is not None:
                 motion_cycle.move_to(virtual_role)
+                if sequence:
+                    motion_cycle.check_stationary()
+                    sequence.run(sequence.program.positioned)
+            elif sequence:
+                sequence.run(sequence.program.gaps[position])
 
             capture_t0 = time.perf_counter()
             light_prepared = False
@@ -735,7 +762,9 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                     if callable(requires_stable_delay_getter):
                         requires_stable_delay = bool(requires_stable_delay_getter(light_index))
                     stable_delay_ms = _channel_int(channel, "stable_delay_ms", 50)
-                    if stable_delay_ms > 0 and requires_stable_delay:
+                    if sequence:
+                        sequence.stable_delay(virtual_role, stable_delay_ms, requires_stable_delay)
+                    elif stable_delay_ms > 0 and requires_stable_delay:
                         time.sleep(stable_delay_ms / 1000.0)
                     stable_at = time.perf_counter()
                     if motion_cycle is not None:
@@ -746,7 +775,7 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                     frame = runtime._frame_grab_service.capture_once(physical_role, timeout_ms=1000)
                     received_at = time.perf_counter()
                 finally:
-                    if light_prepared:
+                    if light_prepared or sequence:
                         runtime._light_controller.finish_capture(light_index)
                 finished_at = time.perf_counter()
                 capture_ms = (finished_at - capture_t0) * 1000.0
@@ -768,14 +797,29 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                         )
                     except Exception:
                         pass
-                outcome = runtime._inspect_frame(
-                    virtual_role,
-                    frame,
-                    physical_role=physical_role,
-                )
+                # Only a miss during visual inspection belongs to this point. Keep
+                # acquisition, I/O, motion and the post-inspection position check outside.
+                try:
+                    outcome = runtime._inspect_frame(
+                        virtual_role,
+                        frame,
+                        physical_role=physical_role,
+                    )
+                except RuntimeError as exc:
+                    if motion_cycle is None or not is_template_match_miss(exc):
+                        raise
+                    outcome = runtime_controller_module.CameraInspectionOutcome(
+                        role=virtual_role, result="NG", message=f"{virtual_role} 模板匹配失败（{exc}）",
+                    )
+                    runtime.logAppended.emit(f"[双轴] {outcome.message}，当前点判 NG")
                 camera_outcomes[virtual_role] = replace(outcome, capture_ms=float(capture_ms))
                 if motion_cycle is not None:
                     motion_cycle.check_stationary()
+                    if position == len(channels) - 1 and motion_cycle.park_target is not None:
+                        verified_for_park = (
+                            set(camera_outcomes) == set(motion_cycle.points)
+                            and all(o.result in ("OK", "NG") for o in camera_outcomes.values())
+                        )
                 try:
                     runtime.logAppended.emit(
                         f"[runtime] single-multi-light {virtual_role} "
@@ -784,7 +828,7 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                 except Exception:
                     pass
             except Exception as channel_exc:
-                if motion_cycle is not None:
+                if motion_cycle is not None or sequence:
                     raise
                 capture_ms = (time.perf_counter() - capture_t0) * 1000.0
                 camera_outcomes[virtual_role] = runtime_controller_module.CameraInspectionOutcome(
@@ -802,15 +846,33 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                 except Exception:
                     pass
 
+            if sequence and motion_cycle is not None:
+                sequence.run(sequence.program.captured)
         if motion_cycle is not None:
+            if sequence:
+                sequence.run(sequence.program.gaps[1])
             if motion_cycle.park_target is not None:
-                if (set(camera_outcomes) != set(motion_cycle.points)
-                        or any(o.result not in ("OK", "NG") for o in camera_outcomes.values())):
+                if not verified_for_park:
                     raise RuntimeError("检测未完整结束，取消返回上下料避让点")
                 motion_cycle.return_to_park()
-            if not panel_owned:
-                motion_cycle.finish()
+            if sequence:
+                sequence.run(sequence.program.gaps[-1])
+            if verified_for_park:
+                # A YAML action can delay completion after the initial arrival
+                # sample. Recheck both positions before accepting the result.
+                motion_cycle.check_stationary()
+            panel = getattr(runtime, "_axis_panel", None)
+            single_park = verified_for_park and panel_owned and getattr(panel, "single_cycle", False)
+            if not panel_owned or single_park:
+                final_samples = motion_cycle.finish()
+                if verified_for_park:
+                    motion_cycle.verify_park_stop(final_samples)
+                if sequence:
+                    sequence.motion = None
             motion_cycle.check()
+            verified_for_park = False
+        elif sequence:
+            sequence.run(sequence.program.gaps[-1])
         runtime._scheduler.on_inspecting_started()
         runtime._scheduler.on_aggregating_started()
         final_ok = (bool(camera_outcomes)
@@ -818,9 +880,11 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                     and all(outcome.result == "OK" for outcome in camera_outcomes.values()))
         duration_ms = int((time.perf_counter() - started_at) * 1000.0)
         runtime._scheduler.on_completed(final_ok=final_ok)
-        if final_ok:
+        if workflow and not sequence:
+            workflow.show_result(runtime._tower_light_controller, final_ok)
+        elif not workflow and final_ok:
             runtime._tower_light_controller.show_ok()
-        else:
+        elif not workflow:
             runtime._tower_light_controller.show_ng()
         return runtime_controller_module.FinalInspectionOutcome(
             final_result="OK" if final_ok else "NG",
@@ -828,20 +892,31 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
             duration_ms=duration_ms,
         )
     except Exception as exc:
+        # A later curtain edge during cleanup must not reclassify a camera fault.
+        safety_loss = motion_cycle.safety_input_loss if verified_for_park else ""
         if motion_cycle is not None:
             try:
                 motion_cycle.finish()
             except Exception as cleanup_exc:
                 exc = RuntimeError(f"{exc}；停止/抱闸失败：{cleanup_exc}")
+        if safety_loss:
+            exc = RuntimeError(f"回位中断 · {safety_loss}，{exc}，请核对双轴状态")
+            # The product interlock and the machine fault have different resets.
+            if not motion_cycle.motion.fault:
+                motion_cycle.motion.fault = str(exc)
         duration_ms = int((time.perf_counter() - started_at) * 1000.0)
         try:
             runtime.logAppended.emit(f"[runtime] single-multi-light error: {exc}")
         except Exception:
             pass
-        runtime._scheduler.on_error(lock_as_ng=True)
-        runtime._tower_light_controller.show_ng()
+        interrupted = bool(safety_loss) and all(o.result == "OK" for o in camera_outcomes.values())
+        runtime._scheduler.on_error(lock_as_ng=not interrupted)
+        if interrupted:
+            runtime._tower_light_controller.all_off()
+        else:
+            runtime._tower_light_controller.show_ng()
         return runtime_controller_module.FinalInspectionOutcome(
-            final_result="NG",
+            final_result="INTERRUPTED" if interrupted else "NG",
             camera_outcomes=camera_outcomes,
             duration_ms=duration_ms,
             error_message=str(exc),

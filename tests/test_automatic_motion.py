@@ -96,6 +96,40 @@ class AutomaticMotionTests(unittest.TestCase):
         self.assertTrue(handled)
         return result
 
+    def test_yaml_io_runs_at_each_position_without_reordering_or_skipping_motion(self):
+        from application.runtime.workflow import resolve_workflow, cycle_io
+        from services.inspection_workflow import generate, save_product
+        from devices.io_mapping import IoMapping
+        self.configure()
+        r = self.runtime
+        r._lock_on_ng = False
+        r.io_profile = "legacy"
+        r._permission_manager = Mock()
+        r._io_controller = io = Mock(is_open=True)
+        io.mapping = IoMapping.from_json_file(Path(__file__).resolve().parents[1] / "config/defaults/io_mapping.json")
+        io.set_output.side_effect = lambda name, value: self.events.append(("output", value))
+        order = ["cam1", "cam3", "cam4", "cam2"]
+        source = generate(order, axis=True, trigger="foot_switch", require_box=False)
+        capture = "      - 按通道方案拍照检测: 当前通道"
+        source = source.replace(capture, "      - 输出开启: reserved_out_1\n" + capture
+                                + "\n      - 输出关闭: reserved_out_1")
+        save_product(self.store.points_path.parent, source, None)
+        workflow, roles = resolve_workflow(r, self.roles)
+        seq = cycle_io(r, workflow)
+        self.assertTrue(seq)
+        try:
+            handled, outcome = integration.try_motion_trigger(r, roles, workflow=workflow, sequence=seq)
+        finally:
+            seq.close()
+        self.assertTrue(handled)
+        self.assertEqual(outcome.final_result, "OK", outcome.error_message)
+        expected = []
+        for role in order:
+            value = int(role[-1]) * 100
+            expected.extend([("output", True), ("capture", "cam1", (value, -value)),
+                             ("inspect", role), ("output", False)])
+        self.assertEqual([e for e in self.events if e[0] in ("capture", "inspect", "output")], expected)
+
     def prepare_single_cycle(self, alarms=(STO_ALARM, STO_ALARM)):
         from application.runtime.axis_panel import AxisPanel
         from devices.io_mapping import IoMapping
@@ -562,6 +596,29 @@ class AutomaticMotionTests(unittest.TestCase):
         self.assertEqual(self.events[-4:], [("brake", 0, False), ("brake", 1, False), ("close", 0), ("close", 1)])
         self.assertFalse(self.motion.drives)
 
+    def test_product_yaml_moves_and_captures_in_reverse_order_on_shared_camera(self):
+        from application.runtime.workflow import resolve_workflow
+        from services.inspection_workflow import generate, save_product
+        from services.inspection_scheduler import InspectionScheduler
+        from services.permission_manager import PermissionManager
+        from services.run_state import RunStateMachine
+
+        self.configure()
+        self.runtime.io_profile = "legacy"
+        self.runtime._scheduler = InspectionScheduler(RunStateMachine(), PermissionManager("test"))
+        source = generate(["cam2", "cam1"], axis=True, trigger="foot_switch", require_box=False)
+        save_product(self.store.points_path.parent, source, None)
+        with patch("application.runtime.workflow.settings_for_runtime", return_value=self.store):
+            workflow, roles = resolve_workflow(self.runtime, ["cam1", "cam2"])
+        handled, outcome = integration.try_motion_trigger(self.runtime, roles, workflow=workflow)
+        self.assertTrue(handled)
+        self.assertEqual(outcome.final_result, "OK")
+        self.assertEqual(list(outcome.camera_outcomes), ["cam2", "cam1"])
+        self.assertEqual([e for e in self.events if e[0] == "capture"],
+                         [("capture", "cam1", (200, -200)), ("capture", "cam1", (100, -100))])
+        self.runtime._tower_light_controller.show_ok.assert_called_once_with(flash_ms=500)
+        self.assertFalse(self.motion.drives)
+
     def test_three_inspections_then_park_before_ng_and_no_extra_capture(self):
         self.configure()
         self.store.save_park_point([-700, 800], True)
@@ -582,6 +639,181 @@ class AutomaticMotionTests(unittest.TestCase):
         self.assertEqual(progress[-1].positions, (-700, 800))
         self.assertEqual(progress[-1].order, tuple(self.roles[:3]))
         self.assertIn("parked", [s.stage for s in progress])
+
+    def _run_yaml_park(self, *, miss=False, interrupt=False, interrupt_at_hold=False):
+        import numpy as np
+        from application.inspection_executor import InspectionExecutionResponse
+        from common.localization_methods import TemplateMatchMiss
+        from domain import InspectionItem
+        from services.inspection_scheduler import InspectionScheduler
+        from services.inspection_workflow import generate, save_product
+        from services.permission_manager import PermissionManager
+        from services.run_state import RunStateMachine
+
+        self.roles = ["cam1", "cam2"]
+        self.prepare_single_cycle([0, 0])
+        self.store.save_park_point([450, -550], False)
+        self.store.enable_park(True, False)
+        source = generate(self.roles, axis=True, trigger="start_or_pedal", require_box=True)
+        source = source.replace("      - 等待定位完成", "      - 等待定位完成\n      - 延时: 1")
+        save_product(self.store.points_path.parent, source, None)
+        r = self.runtime
+        r._session.current_product = "sample"
+        r._lock_on_ng = True
+        r._permission_manager = PermissionManager("test")
+        r._scheduler = InspectionScheduler(RunStateMachine(), r._permission_manager)
+        r._runner = Mock()
+        r._runtime_context = SimpleNamespace(
+            inspection_items=[InspectionItem("roi1", role, role, "roi1") for role in self.roles])
+        r._record_service = None
+        r._capture_retention_policy = "ng_only"
+        r._frame_lock, r._inspect_lock = threading.Lock(), threading.Lock()
+        for name in ("_sync_camera_settings_store_path", "_build_pending_runtime_result", "_update_status",
+                     "previewCycleStarted", "previewUpdated", "recordPathChanged", "triggerResultReady",
+                     "_write_runtime_record", "_submit_persistence_task", "_write_release_log"):
+            setattr(r, name, Mock())
+        r._inspection_executor = Mock()
+        def inspect(request):
+            self.assertFalse(r._permission_manager.is_locked)
+            if miss and request.camera_id == "cam1":
+                raise TemplateMatchMiss("match failure")
+            return InspectionExecutionResponse(request.camera_id, "OK")
+        r._inspection_executor.execute.side_effect = inspect
+        r._inspect_frame = lambda *a, **kw: execution._inspect_frame(r, *a, **kw)
+        r._finalize_trigger_outcome = lambda *a, **kw: execution._finalize_trigger_outcome(r, *a, **kw)
+        r._run_trigger = lambda: RuntimeController._run_trigger(r)
+        r.triggerResultReady.emit.side_effect = lambda result, _: self.events.append(("result", result))
+        r._tower_light_controller.show_ok.side_effect = lambda **kw: self.events.append(("green",))
+        def during_move(index, code):
+            if code == 0x67 and index == 1 and r._panel_cycle.returning:
+                self.events.append(("parking",))
+                if interrupt:
+                    self.poll_word(self.ready_word & ~(1 << 6))
+                    self.poll_word(self.ready_word)
+        self.on_command = during_move
+        if interrupt_at_hold:
+            drive_class = self.motion.drive_factory
+            original_brake = drive_class.brake
+            def hold(drive, release, polarity):
+                original_brake(drive, release, polarity)
+                if not release and drive.index == 1:
+                    self.poll_word(self.ready_word & ~(1 << 6))
+                    self.poll_word(self.ready_word)
+            drive_class.brake = hold
+        with patch("application.runtime.workflow.settings_for_runtime", return_value=self.store), \
+             patch("application.runtime.controller.frame_to_bgr_image", return_value=np.zeros((16, 16, 3), np.uint8)):
+            self.single_request(1)()
+        return r
+
+    def test_single_yaml_template_miss_keeps_both_images_and_locks_after_park(self):
+        from services.run_state import RunState
+        r = self._run_yaml_park(miss=True)
+        last = r.motionProgress.emit.call_args.args[0]
+        self.assertEqual((last.stage, last.role, last.positions), ("complete", "park", (450, -550)), last.detail)
+        self.assertEqual([e[2] for e in self.events if e[0] == "capture"], [(100, -100), (200, -200)])
+        self.assertEqual(r._scheduler.state, RunState.LockedByNg)
+        r._tower_light_controller.show_ng.assert_called_once()
+        r._tower_light_controller.show_ok.assert_not_called()
+        r._write_runtime_record.assert_called_once()
+        record = r._write_runtime_record.call_args.args[0]
+        self.assertEqual((record.final_result, record.error_message, record.is_system_error), ("NG", "", False))
+        self.assertEqual([(i.camera_id, i.result) for i in record.item_results], [("cam1", "NG"), ("cam2", "OK")])
+        self.assertIn("match failure", record.item_results[0].detail)
+        self.assertNotIn("match failure", record.item_results[1].detail)
+        self.assertEqual(set(r._submit_persistence_task.call_args.kwargs["preview_frames"]), set(self.roles))
+
+    def test_park_verified_before_display_green_and_record(self):
+        r = self._run_yaml_park()
+        r.triggerResultReady.emit.assert_called_once()
+        r._write_runtime_record.assert_called_once()
+        self.assertEqual(r._write_runtime_record.call_args.args[0].final_result, "OK")
+        self.assertLess(self.events.index(("parking",)), self.events.index(("brake", 1, False)))
+        for event in (("result", "OK"), ("green",)):
+            self.assertLess(self.events.index(("close", 1)), self.events.index(event))
+        self.assertFalse(self.motion.drives)
+
+    def _assert_interrupted_park(self, r):
+        self.assertIn(("parking",), self.events)
+        r.triggerResultReady.emit.assert_called_once()
+        self.assertEqual(r.triggerResultReady.emit.call_args.args[0], "INTERRUPTED")
+        self.assertNotIn("OK", r.triggerResultReady.emit.call_args.args[1])
+        r._write_runtime_record.assert_called_once()
+        record = r._write_runtime_record.call_args.args[0]
+        self.assertEqual(record.final_result, "INTERRUPTED")
+        self.assertEqual(record.camera_result_map(), {"cam1": "OK", "cam2": "OK"})
+        self.assertTrue(record.is_system_error)
+        self.assertIn("光栅", record.error_message)
+        self.assertFalse(r._permission_manager.is_locked)
+        self.assertTrue(self.motion.fault)
+        self.assertFalse(self.motion.drives)
+        self.assertEqual(self.events.count(("target", 1, -550)), 1)
+        r._tower_light_controller.show_ok.assert_not_called()
+        r._tower_light_controller.show_ng.assert_not_called()
+        r._tower_light_controller.all_off.assert_called_once()
+        self.assertNotIn(("result", "OK"), self.events)
+        self.assertEqual(r._write_release_log.call_args.kwargs["event_type"], "park_interrupted")
+        # Raw images remain available. No second pass with result overlays.
+        previews = r.previewUpdated.emit.call_args_list
+        self.assertEqual([c.args[0] for c in previews], self.roles)
+        for call in previews:
+            self.assertFalse(call.args[1].roi_shapes or call.args[1].measurements)
+            self.assertIsNot(call.args[1], r._last_preview_frames[call.args[0]])
+
+    def test_curtain_pulse_during_park_neither_passes_nor_locks_good_piece(self):
+        self._assert_interrupted_park(self._run_yaml_park(interrupt=True))
+
+    def test_curtain_lost_at_target_before_final_stop_cannot_publish_ok(self):
+        r = self._run_yaml_park(interrupt_at_hold=True)
+        self.assertEqual([d.pos for d in self.drives], [450, -550])
+        self._assert_interrupted_park(r)
+
+    def test_curtain_during_park_preserves_real_ng_interlock(self):
+        r = self._run_yaml_park(miss=True, interrupt=True)
+        self.assertTrue(r._permission_manager.is_locked)
+        self.assertEqual(r._write_runtime_record.call_args.args[0].final_result, "NG")
+        self.assertEqual(r.triggerResultReady.emit.call_args.args[0], "NG")
+        self.assertTrue(self.motion.fault)
+        r._tower_light_controller.show_ok.assert_not_called()
+
+    def test_original_cycle_continues_after_shape_and_ncc_misses_without_park(self):
+        self.configure()
+        self.runtime._inspect_frame.side_effect = [
+            RuntimeError("match failure"), RuntimeError("NCC did not find any match."),
+            CameraInspectionOutcome("cam3", "OK"),
+        ]
+        result = self.run_cycle(self.roles[:3])
+        self.assertEqual((result.final_result, result.error_message), ("NG", ""))
+        self.assertEqual([o.result for o in result.camera_outcomes.values()], ["NG", "NG", "OK"])
+        self.assertEqual([d.fp_count for d in self.drives], [3, 3])
+        self.runtime._scheduler.on_completed.assert_called_once_with(final_ok=False)
+        self.runtime._scheduler.on_error.assert_not_called()
+
+    def test_camera_error_with_match_text_still_aborts(self):
+        self.configure()
+        self.runtime._frame_grab_service.capture_once.side_effect = RuntimeError("match failure")
+        result = self.run_cycle(self.roles[:2])
+        self.assertEqual((result.camera_outcomes, result.error_message), ({}, "match failure"))
+        self.assertEqual([d.fp_count for d in self.drives], [1, 1])
+
+    def test_inspection_fault_with_similar_text_aborts(self):
+        self.configure()
+        self.runtime._inspect_frame.side_effect = RuntimeError("match failure: model not loaded")
+        result = self.run_cycle(self.roles[:2])
+        self.assertIn("model not loaded", result.error_message)
+        self.assertEqual([d.fp_count for d in self.drives], [1, 1])
+
+    def test_stop_at_template_miss_prevents_next_move_or_park(self):
+        self.configure()
+        self.store.save_park_point([450, -550], True)
+        self.store.enable_park(True, True)
+        def inspect(*args, **kwargs):
+            integration.request_motion_stop(self.runtime)
+            raise RuntimeError("match failure")
+        self.runtime._inspect_frame.side_effect = inspect
+        result = self.run_cycle(self.roles[:2])
+        self.assertIn("中止", result.error_message)
+        self.assertEqual([d.fp_count for d in self.drives], [1, 1])
+        self.runtime._scheduler.on_completed.assert_not_called()
 
     def test_reused_panel_cycle_parks_after_each_product(self):
         self.configure()

@@ -86,6 +86,17 @@ def build_io_debug_page(
     owner.btn_debug_io_labels.clicked.connect(lambda: edit_io_labels(owner))
     io_ctrl_layout.addWidget(owner.btn_debug_io_labels)
 
+    def open_test():
+        finish_lamp_test(owner)
+        owner.window()._show_io_test()
+
+    owner.btn_debug_io_test = QtWidgets.QPushButton(
+        standard_icon(standard_pixmap.SP_MediaPlay), tr("action.io_test")
+    )
+    owner.btn_debug_io_test.setStyleSheet(compact_btn)
+    owner.btn_debug_io_test.clicked.connect(open_test)
+    io_ctrl_layout.addWidget(owner.btn_debug_io_test)
+
     io_left_vbox.addWidget(io_ctrl_w)
     io_left_vbox.addSpacing(4)
 

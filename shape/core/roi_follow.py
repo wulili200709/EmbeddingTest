@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 
 from common import labelme_io
+from common.localization_methods import TemplateMatchMiss
 
 from .bootstrap import ensure_repo_root_on_path
 from .recipe import ShapeRecipe, normalize_follow_mode, normalize_group_id, normalize_localization_groups
@@ -177,7 +178,7 @@ def _best_match(
     matches = nms_matches(detector, matches, iou_threshold=float(recipe.nms_iou))
     matches.sort(key=lambda item: float(item.similarity), reverse=True)
     if not matches:
-        raise RuntimeError("match failure")
+        raise TemplateMatchMiss("match failure")
     return matches[0]
 
 

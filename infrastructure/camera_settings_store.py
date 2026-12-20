@@ -251,16 +251,57 @@ class CameraSettingsStore:
             by_serial[serial_text] = normalized
         atomic_write_json(self._path, payload, ensure_ascii=False, indent=2)
 
+    def device_bindings(self) -> dict[str, str] | None:
+        """None denotes an older installation that has not confirmed the device table yet."""
+        payload = self._load_all()
+        if payload.get("device_bindings_confirmed") is not True:
+            return None
+        rows = payload.get("by_role")
+        if not isinstance(rows, dict):
+            rows = {}
+        return {role: str(rows[role].get("serial") or "").strip()
+                if isinstance(rows.get(role), dict) else "" for role in CAMERA_ROLES}
+
+    @staticmethod
+    def validate_device_bindings(bindings: Mapping[str, str]) -> None:
+        seen = {}
+        for role in CAMERA_ROLES:
+            serial = str(bindings.get(role) or "").strip().casefold()
+            if not serial:
+                continue
+            if serial in seen:
+                raise ValueError(f"{seen[serial]} 和 {role} 序列号重复。共用一台相机时，只填一个物理编号，在产品采集方案中共用该相机。")
+            seen[serial] = role
+
+    def save_device_bindings(self, bindings: Mapping[str, str]) -> None:
+        """Commit all physical slots together, including intentionally unassigned slots."""
+        self.validate_device_bindings(bindings)
+        payload = self._load_all()
+        if not isinstance(payload.get("by_role"), dict):
+            payload["by_role"] = {}
+        rows = payload["by_role"]
+        for role in CAMERA_ROLES:
+            if not isinstance(rows.get(role), dict):
+                rows[role] = {}
+            rows[role]["serial"] = str(bindings.get(role) or "").strip()
+        payload["device_bindings_confirmed"] = True
+        atomic_write_json(self._path, payload, ensure_ascii=False, indent=2)
+
     def save_serial_for_role(self, role: str, serial: str) -> None:
         role_text = str(role).strip()
         if not role_text:
             return
         payload = self._load_all()
+        # Legacy session migration and temporary camera debugging must never rebind a device.
+        if payload.get("device_bindings_confirmed") is True:
+            return
         by_role = payload.get("by_role")
         if not isinstance(by_role, dict):
             by_role = {}
             payload["by_role"] = by_role
-        by_role[role_text] = {"serial": str(serial or "").strip()}
+        if not isinstance(by_role.get(role_text), dict):
+            by_role[role_text] = {}
+        by_role[role_text]["serial"] = str(serial or "").strip()
         atomic_write_json(self._path, payload, ensure_ascii=False, indent=2)
 
     def serial_for_role(self, role: str) -> str:

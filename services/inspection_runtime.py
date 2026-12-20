@@ -65,7 +65,7 @@ class InspectionRuntime:
     def on_foot_trigger(self) -> FinalInspectionOutcome | None:
         return self._run_inspection_trigger(self._ordered_roles())
 
-    def on_roles_trigger(self, roles: list[str]) -> FinalInspectionOutcome | None:
+    def on_roles_trigger(self, roles: list[str], *, workflow=None, sequence=None) -> FinalInspectionOutcome | None:
         requested = {
             str(role).strip()
             for role in roles
@@ -75,8 +75,14 @@ class InspectionRuntime:
             role for role in self._ordered_roles()
             if role in requested
         ]
+        if workflow:
+            if set(ordered_roles) != requested:
+                raise ValueError("流程所需的相机未全部连接")
+            ordered_roles = workflow.ordered_roles(ordered_roles)
         return self._run_inspection_trigger(
             ordered_roles,
+            workflow=workflow,
+            sequence=sequence,
             no_roles_message="当前没有启用的检测通道",
         )
 
@@ -100,8 +106,14 @@ class InspectionRuntime:
         roles: list[str],
         *,
         no_roles_message: str | None = None,
+        workflow=None,
+        sequence=None,
     ) -> FinalInspectionOutcome | None:
-        decision = self.scheduler.begin_precheck()
+        if workflow:
+            decision = self.scheduler.begin_precheck(
+                capture_order=[self.role_to_camera_index[r] for r in roles])
+        else:
+            decision = self.scheduler.begin_precheck()
         if not decision.allowed:
             return None
 
@@ -128,7 +140,7 @@ class InspectionRuntime:
         try:
             self.tower_light_controller.enter_inspecting()
             camera_outcomes = self._capture_and_inspect_for_roles(
-                roles, timeout_ms=1000
+                roles, timeout_ms=1000, sequence=sequence
             )
             self.scheduler.on_aggregating_started()
 
@@ -136,9 +148,11 @@ class InspectionRuntime:
             duration_ms = int((time.perf_counter() - started_at) * 1000.0)
 
             self.scheduler.on_completed(final_ok=final_ok)
-            if final_ok:
+            if workflow and not sequence:
+                workflow.show_result(self.tower_light_controller, final_ok)
+            elif not workflow and final_ok:
                 self.tower_light_controller.show_ok()
-            else:
+            elif not workflow:
                 self.tower_light_controller.show_ng()
 
             final_outcome = FinalInspectionOutcome(
@@ -185,6 +199,7 @@ class InspectionRuntime:
         roles: list[str],
         *,
         timeout_ms: int,
+        sequence=None,
     ) -> dict[str, CameraInspectionOutcome]:
         if not roles:
             return {}
@@ -193,7 +208,9 @@ class InspectionRuntime:
         capture_ms_by_role: dict[str, float] = {}
         outcomes: dict[str, CameraInspectionOutcome] = {}
         with ThreadPoolExecutor(max_workers=max(1, len(roles))) as executor:
-            for role in roles:
+            for position, role in enumerate(roles):
+                if sequence:
+                    sequence.run(sequence.program.gaps[position])
                 camera_index = self.role_to_camera_index.get(role)
                 if camera_index is None:
                     outcomes[role] = CameraInspectionOutcome(
@@ -218,13 +235,17 @@ class InspectionRuntime:
                         requires_stable_delay = bool(
                             requires_stable_delay_getter(camera_index)
                         )
-                    if self.light_stable_ms > 0 and requires_stable_delay:
+                    if sequence:
+                        sequence.stable_delay(role, self.light_stable_ms, requires_stable_delay)
+                    elif self.light_stable_ms > 0 and requires_stable_delay:
                         time.sleep(self.light_stable_ms / 1000.0)
                     self.scheduler.on_capture_started(camera_index)
                     frame = self.frame_grab_service.capture_once(role, timeout_ms=timeout_ms)
                     capture_ms_by_role[role] = (time.perf_counter() - capture_t0) * 1000.0
                     futures[role] = executor.submit(self.inspect_callback, role, frame)
                 except Exception as exc:
+                    if sequence:
+                        raise
                     capture_ms_by_role[role] = (time.perf_counter() - capture_t0) * 1000.0
                     outcomes[role] = CameraInspectionOutcome(
                         role=role,
@@ -233,9 +254,11 @@ class InspectionRuntime:
                         capture_ms=float(capture_ms_by_role.get(role, 0.0) or 0.0),
                     )
                 finally:
-                    if light_prepared:
+                    if light_prepared or sequence:
                         self.light_controller.finish_capture(camera_index)
 
+            if sequence:
+                sequence.run(sequence.program.gaps[-1])
             self.scheduler.on_inspecting_started()
             for role, future in futures.items():
                 try:
@@ -244,12 +267,16 @@ class InspectionRuntime:
                         capture_ms=float(capture_ms_by_role.get(role, 0.0) or 0.0),
                     )
                 except Exception as exc:
+                    if sequence:
+                        raise
                     outcomes[role] = CameraInspectionOutcome(
                         role=role,
                         result="NG",
                         message=f"{role} {exc}",
                         capture_ms=float(capture_ms_by_role.get(role, 0.0) or 0.0),
                     )
+            if sequence:
+                sequence.check()
             return outcomes
 
     def _ordered_roles(self) -> list[str]:
