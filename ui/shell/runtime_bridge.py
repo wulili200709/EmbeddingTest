@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6 import QtCore
+from PySide6 import QtCore, QtWidgets
 
 from algorithms.lazy_api import is_ready as is_qr_core_ready
 from common.camera_roles import CAMERA_ROLES, DEFAULT_CAMERA_ROLE, normalize_camera_role
@@ -279,12 +279,17 @@ def on_product_change_request(window, new_name: str) -> None:
     close_editor = getattr(controller, "close_template_editor_before_switch", None)
     if callable(close_editor) and not close_editor():
         return
-    window.runtime_ctrl.disconnect(silent=True)
+    try:
+        window.runtime_ctrl.prepare_product_switch()
+    except Exception as exc:
+        window.tool_page.refresh_product_selector()
+        QtWidgets.QMessageBox.warning(window, "订单未切换", f"原订单未能完成停止，请核对设备状态。\n{exc}")
+        return
     window.tool_page.apply_product_switch(new_name)
     if is_qr_core_ready():
         window._preload_current_embedding_model()
     window._sync_shell_status()
-    window.runtime_ctrl.refresh_all_status("产品已切换，请重新连接运行链路")
+    window.runtime_ctrl.refresh_all_status("订单已切换，原检测已停止。请在运行界面确认新订单配置。")
 
 
 def on_session_clear_request(window) -> None:

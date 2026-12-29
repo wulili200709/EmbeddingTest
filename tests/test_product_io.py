@@ -12,7 +12,7 @@ from PySide6 import QtWidgets as W
 from application.runtime import product_io
 from application.runtime.axis_panel import AxisPanel
 from application.runtime.controller import RuntimeController
-from application.runtime.motion import begin_manual_motion, end_manual_motion
+from application.runtime.motion import begin_manual_motion, check_safety_inputs, end_manual_motion
 from devices.di_poller import DiPoller
 from devices.io_controller import IoController
 from devices.io_mapping import IoMapping
@@ -277,6 +277,71 @@ class ProductIOTests(unittest.TestCase):
         self.finish()
         self.assertEqual(self.write.call_args_list, OUTPUTS[:2])
         self.assertIn("超时", self.page.status.text())
+
+    def test_order_switch_keeps_board_and_checks_fresh_safety_without_rearming(self):
+        rt = self.rt
+        rt.io_profile = "axis"
+        rt._io_controller = io = IoController(self.board, mapping(True))
+        rt._axis_panel = panel = AxisPanel(rt, io)
+        rt._di_poller = panel
+        rt._emit_io_status(True, "ready", io)
+        rt._update_status = Mock()
+        rt._build_pending_runtime_result = Mock()
+        rt._camera_manager = camera = Mock()
+        rt._light_controller = light = Mock()
+        rt._tower_light_controller = tower = Mock()
+        rt._axis_motion = motion = Mock(drives=[Mock(), Mock()])
+        panel.armed = True
+        panel.pending = old_request = object()
+        self.board.read_di_word.return_value = 104
+        panel.poll(dict(safety_ok=True, curtain_clear=True, machine_off=False, machine_on=False), 1)
+        epoch = panel.reset_epoch
+        rt.prepare_product_switch()
+        camera.close.assert_called_once()
+        motion.safe_close.assert_called_once()
+        light.turn_off_all.assert_called_once()
+        tower.all_off.assert_called_once()
+        self.board.close.assert_not_called()
+        self.board.open.assert_not_called()
+        self.assertIs(rt._io_controller, io)
+        self.assertIs(rt._axis_panel, panel)
+        self.assertIsNone(rt._di_poller)
+        self.assertTrue(rt._io_ready)
+        self.assertFalse(panel.closed.is_set())
+        self.assertFalse(panel.armed)
+        self.assertIsNone(panel.pending)
+        self.assertGreater(panel.reset_epoch, epoch)
+        panel.accept(old_request)
+        self.assertFalse(panel.active)
+        self.assertFalse(begin_manual_motion(rt))
+        self.assertEqual(check_safety_inputs(rt, manual_reset=True), (panel, panel.reset_epoch))
+        self.board.read_di_word.return_value = 104 & ~(1 << 6)
+        with self.assertRaisesRegex(RuntimeError, "光栅未就绪"):
+            check_safety_inputs(rt, manual_reset=True)
+        end_manual_motion(rt)
+
+    def test_order_switch_does_not_open_a_missing_board_or_allow_manual_reset(self):
+        rt = self.rt
+        rt.io_profile = "axis"
+        rt._io_controller = None
+        rt._update_status = Mock()
+        rt._build_pending_runtime_result = Mock()
+        rt._try_create_io_controller = Mock()
+        rt.prepare_product_switch()
+        rt._try_create_io_controller.assert_not_called()
+        with self.assertRaisesRegex(RuntimeError, "报警复位.*I/O 板连接"):
+            check_safety_inputs(rt, manual_reset=True)
+
+    def test_order_switch_disarms_io_workflow_and_discards_queued_pedal(self):
+        self.arm()
+        self.sample(True, 1, flush=False)
+        self.rt._update_status = Mock()
+        self.rt._build_pending_runtime_result = Mock()
+        self.rt.prepare_product_switch()
+        self.finish()
+        self.assertIsNone(self.rt._product_io)
+        self.board.close.assert_not_called()
+        self.write.assert_not_called()
 
     def test_axis_pedal_without_camera_or_motion_stops_on_curtain(self):
         rt = self.rt

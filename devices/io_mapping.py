@@ -11,6 +11,20 @@ class IoChannelConfig:
     name: str
     channel: int
     active_high: bool = True
+    extra_channels: tuple[int, ...] = ()
+
+    @property
+    def channels(self) -> tuple[int, ...]:
+        return (self.channel, *self.extra_channels)
+
+    def active_from_word(self, word: int) -> bool:
+        # Apply polarity to each contact before OR, including active-low sensors.
+        return any(level_to_business(bool(word & (1 << ch)), self.active_high) for ch in self.channels)
+
+    def to_dict(self) -> dict[str, Any]:
+        if self.extra_channels:
+            return {"channel": list(self.channels), "logic": "OR", "active_high": self.active_high}
+        return {"channel": self.channel, "active_high": self.active_high}
 
 
 def business_to_level(on: bool, active_high: bool) -> bool:
@@ -73,7 +87,13 @@ class IoMapping:
         do_data = data.get("do", {})
         if not isinstance(di_data, dict) or not isinstance(do_data, dict):
             raise ValueError("io mapping requires dict fields: 'di' and 'do'")
-        di = {name: cls._parse_channel_config(name, item, default_active_high=True) for name, item in di_data.items()}
+        di = {name: cls._parse_channel_config(name, item, default_active_high=True, allow_or=name == "ng_box")
+              for name, item in di_data.items()}
+        box = di.get("ng_box")
+        if box:
+            for name, cfg in di.items():
+                if name != "ng_box" and cfg.channel in box.channels:
+                    raise ValueError(f"NG 盒 DI{cfg.channel} 与 {name} 重复映射，请核对输入点位")
         do = {name: cls._parse_channel_config(name, item, default_active_high=True) for name, item in do_data.items()}
         mapping = cls(di=di, do=do, stop_led_source=data.get("stop_led_source", "not_running"),
                       axis_trigger_mode=data.get("axis_trigger_mode", "start_then_pedal"))
@@ -109,15 +129,29 @@ class IoMapping:
         )
 
     @staticmethod
-    def _parse_channel_config(name: str, item: Any, default_active_high: bool) -> IoChannelConfig:
+    def _parse_channel_config(name: str, item: Any, default_active_high: bool, *,
+                              allow_or: bool = False) -> IoChannelConfig:
         if isinstance(item, int):
             return IoChannelConfig(name=name, channel=int(item), active_high=default_active_high)
         if not isinstance(item, dict):
             raise ValueError(f"invalid channel config for '{name}': {item!r}")
         if "channel" not in item:
             raise ValueError(f"missing 'channel' for '{name}'")
-        active_high = bool(item.get("active_high", default_active_high))
-        return IoChannelConfig(name=name, channel=int(item["channel"]), active_high=active_high)
+        active_high = item.get("active_high", default_active_high)
+        channel = item["channel"]
+        if "logic" in item and (not allow_or or item["logic"] != "OR"):
+            raise ValueError(f"仅 ng_box 输入支持 OR 逻辑，请核对 {name}")
+        if isinstance(channel, list):
+            if not allow_or:
+                raise ValueError(f"仅 NG 盒输入 ng_box 支持多点位，请核对 {name}")
+            if not channel or any(type(ch) is not int or not 0 <= ch <= 15 for ch in channel):
+                raise ValueError("ng_box 的 channel 应为非空点位列表，点位须为 0 到 15 的整数")
+            if len(set(channel)) != len(channel):
+                raise ValueError("ng_box 输入点位不能重复")
+            if type(active_high) is not bool:
+                raise ValueError("ng_box 的 active_high 须为 true 或 false")
+            return IoChannelConfig(name, channel[0], active_high, tuple(channel[1:]))
+        return IoChannelConfig(name=name, channel=int(channel), active_high=bool(active_high))
 
     @classmethod
     def _from_legacy_project_config(cls, data: dict[str, Any]) -> dict[str, Any]:
@@ -168,6 +202,11 @@ class IoMapping:
     def di_names(self) -> list[str]:
         return list(self._di.keys())
 
+    def physical_inputs(self) -> list[IoChannelConfig]:
+        """One row per DI terminal for wiring and debugging views."""
+        return [IoChannelConfig(cfg.name, ch, cfg.active_high)
+                for cfg in self._di.values() for ch in cfg.channels]
+
     def do_names(self) -> list[str]:
         return list(self._do.keys())
 
@@ -188,12 +227,6 @@ class IoMapping:
             **({"axis_trigger_mode": self.axis_trigger_mode} if self.axis_trigger_mode != "start_then_pedal" else {}),
             **({"stop_led_source": self.stop_led_source} if self.stop_led_source != "not_running" else {}),
             **({"panel_labels": self.panel_labels} if self.panel_labels else {}),
-            "di": {
-                name: {"channel": cfg.channel, "active_high": cfg.active_high}
-                for name, cfg in self._di.items()
-            },
-            "do": {
-                name: {"channel": cfg.channel, "active_high": cfg.active_high}
-                for name, cfg in self._do.items()
-            },
+            "di": {name: cfg.to_dict() for name, cfg in self._di.items()},
+            "do": {name: cfg.to_dict() for name, cfg in self._do.items()},
         }

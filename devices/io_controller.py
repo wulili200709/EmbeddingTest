@@ -53,6 +53,9 @@ class IoController:
 
     def read_input(self, name: str) -> bool:
         cfg = self.mapping.get_input(name)
+        if cfg.extra_channels:
+            # Evaluate all contacts from a single sample, before debouncing.
+            return cfg.active_from_word(self.board.read_di_word())
         level = self.board.read_di_channel(cfg.channel)
         return level_to_business(level, cfg.active_high)
 

@@ -52,6 +52,7 @@ class DiPoller:
         self._stable_state: dict[str, bool] = {}
         self._candidate_state: dict[str, bool] = {}
         self._candidate_since: dict[str, float] = {}
+        self._ng_box_candidate_at = 0.0
 
     @property
     def is_running(self) -> bool:
@@ -116,6 +117,8 @@ class DiPoller:
             self._stop_event.wait(self.poll_interval_s)
 
     def _process_input(self, name: str, now: float) -> None:
+        # A pre-lock edge must not become a fresh confirmation during debounce.
+        sampled_at = time.time() if name == "ng_box" else None
         raw_state = self._read_input_with_busy_retry(name)
         event: DiEvent | None = None
 
@@ -126,6 +129,8 @@ class DiPoller:
             if raw_state != candidate:
                 self._candidate_state[name] = raw_state
                 self._candidate_since[name] = now
+                if sampled_at is not None:
+                    self._ng_box_candidate_at = sampled_at
                 return
 
             if raw_state == stable:
@@ -142,7 +147,7 @@ class DiPoller:
                 state=raw_state,
                 previous_state=stable,
                 edge=edge,
-                timestamp=time.time(),
+                timestamp=self._ng_box_candidate_at if name == "ng_box" else time.time(),
             )
 
         if event is not None:

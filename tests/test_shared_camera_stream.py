@@ -2,6 +2,7 @@
 import ctypes
 import os
 import tempfile
+import threading
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -102,6 +103,28 @@ class SharedCameraTests(unittest.TestCase):
         self.assertTrue(all("setup=reused" in line and "grab_ms=" in line for line in logs))
         self.frames.close_all()
         sdk.MV_CC_StopGrabbing.assert_called_once_with()
+
+    def test_next_capture_reuses_sdk_buffer_while_previous_frame_is_being_inspected(self):
+        _, sdk = self.connect()
+        second_received = threading.Event()
+        first_started = threading.Event()
+        read = sdk.MV_CC_GetImageBuffer.side_effect
+        def capture(frame, timeout):
+            if sdk.MV_CC_SetCommandValue.call_count == 2:
+                self.assertTrue(first_started.wait(2))
+                result = read(frame, timeout)
+                second_received.set()
+                return result
+            return read(frame, timeout)
+        def inspect(role, frame, *, physical_role):
+            if role == "cam1":
+                first_started.set()
+                self.assertTrue(second_received.wait(2))
+            return self.inspect(role, frame, physical_role=physical_role)
+        sdk.MV_CC_GetImageBuffer.side_effect = capture
+        self.runtime._inspect_frame = inspect
+        self.run_cycle()
+        self.assertEqual(self.seen, [(f"cam{i}", "cam1", i, bytes([i])) for i in (1, 2, 3)])
 
     def test_different_channel_settings_reconfigure_only_at_transitions(self):
         self.channels[1].update(exposure_time_us=8000, gain=2)

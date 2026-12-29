@@ -124,7 +124,7 @@ class LocalizationGroupsMainIntegrationTests(unittest.TestCase):
     def shell_host(self):
         return SimpleNamespace(
             session=self.session, tool_page=self.page,
-            runtime_ctrl=SimpleNamespace(disconnect=Mock(), refresh_all_status=Mock()),
+            runtime_ctrl=SimpleNamespace(disconnect=Mock(), prepare_product_switch=Mock(), refresh_all_status=Mock()),
             _require_permission=lambda *_args: True, _preload_current_embedding_model=Mock(),
             _sync_shell_status=Mock(), _sync_permission_ui=Mock(), _audit_event=Mock(),
             _bottom_status_bar=SimpleNamespace(showMessage=Mock()),
@@ -297,6 +297,30 @@ class LocalizationGroupsMainIntegrationTests(unittest.TestCase):
         QtCore.QCoreApplication.sendPostedEvents(None, QtCore.QEvent.DeferredDelete)
         self.assertIs(self.page._template_editor_dialog, new_dialog)
 
+    def test_new_order_and_reselect_use_product_switch_without_full_disconnect(self):
+        host = self.shell_host()
+        self.page.productChangeRequested.connect(lambda name: shell.MainWindow._on_product_change_request(host, name))
+        with patch.object(QtWidgets.QInputDialog, "getText", return_value=("Order2", True)):
+            self.page._new_product()
+        self.assertEqual(self.session.current_product, "Order2")
+        self.page.cmb_product.setCurrentText("Default")
+        self.assertEqual(self.session.current_product, "Default")
+        self.assertEqual(host.runtime_ctrl.prepare_product_switch.call_count, 2)
+        host.runtime_ctrl.disconnect.assert_not_called()
+
+    def test_failed_stop_keeps_previous_order_and_selector(self):
+        self.assertEqual(self.session.create_product("Other"), "")
+        self.page.refresh_product_selector()
+        host = self.shell_host()
+        host.runtime_ctrl.prepare_product_switch.side_effect = RuntimeError("stop failed")
+        self.page.productChangeRequested.connect(lambda name: shell.MainWindow._on_product_change_request(host, name))
+        with patch.object(QtWidgets.QMessageBox, "warning") as warning:
+            self.page.cmb_product.setCurrentText("Other")
+        warning.assert_called_once()
+        self.assertEqual(self.session.current_product, "Default")
+        self.assertEqual(self.page.cmb_product.currentText(), "Default")
+        host.runtime_ctrl.refresh_all_status.assert_not_called()
+
     def test_cancel_unsaved_editor_close_keeps_product_selector_and_runtime_unchanged(self):
         self.assertEqual(self.session.create_product("Other"), "")
         self.page.refresh_product_selector()
@@ -314,6 +338,7 @@ class LocalizationGroupsMainIntegrationTests(unittest.TestCase):
         self.assertTrue(dialog.isVisible())
         self.assertTrue(dialog._reference_dirty)
         host.runtime_ctrl.disconnect.assert_not_called()
+        host.runtime_ctrl.prepare_product_switch.assert_not_called()
         host.runtime_ctrl.refresh_all_status.assert_not_called()
 
     def test_product_switch_closes_editor_and_ignores_previous_product_callbacks(self):

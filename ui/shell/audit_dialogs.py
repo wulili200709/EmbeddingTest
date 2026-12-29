@@ -261,6 +261,13 @@ class UserPermissionDialog(QtWidgets.QDialog):
         layout = QtWidgets.QVBoxLayout(self.tab_users)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
+        if getattr(self.store, "roster_status", ""):
+            status = QtWidgets.QLabel()
+            status.setTextFormat(QtCore.Qt.PlainText)
+            status.setText(self.store.roster_status)
+            status.setWordWrap(True)
+            status.setToolTip("替换本机 EmbeddingTest/config/admin_users.lic 后重启。只新增账户，已有用户保持原状。")
+            layout.addWidget(status)
         self.table_users = QtWidgets.QTableWidget(0, 6)
         self.table_users.setHorizontalHeaderLabels([
             "ID",
@@ -445,7 +452,7 @@ class UserPermissionDialog(QtWidgets.QDialog):
             item.setCheckState(
                 QtCore.Qt.CheckState.Checked if key in selected else QtCore.Qt.CheckState.Unchecked
             )
-            if role_key == "super_admin":
+            if role_key == "super_admin" or key == "user.manage":
                 item.setFlags(item.flags() & ~QtCore.Qt.ItemFlag.ItemIsEnabled)
             elif (
                 key in {"runtime_records.view", "runtime_records.export"}

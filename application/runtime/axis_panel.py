@@ -54,8 +54,15 @@ class AxisPanel:
         self.runtime.logAppended.emit(f"[双轴] {text}")
 
     def start(self):
-        for thread in self.threads:
-            thread.start()
+        try:
+            for thread in self.threads:
+                thread.start()
+        except Exception:
+            self.closed.set()
+            for thread in self.threads:
+                if thread.is_alive():
+                    thread.join()
+            raise
 
     def stop(self):
         with self.lock:
@@ -242,6 +249,24 @@ class AxisPanel:
                 or fresh.get("reset_button") or self.runtime._axis_stop_requested.is_set()):
             raise RuntimeError("单件启动条件已变化，请确认设备状态后重新触发")
 
+    def check_camera_debug(self, epoch):
+        """Check an idle cabinet without starting a cycle or touching either drive."""
+        rt = self.runtime
+        with self.lock:
+            if (rt._axis_panel is not self or rt._io_controller is not self.io
+                    or rt.io_profile != "axis" or rt._product_io is not None
+                    or self.active or self.running or self.inspecting or self.pending is not None
+                    or rt._panel_cycle is not None or not self._single_allowed()
+                    or epoch != self.reset_epoch or rt._axis_stop_requested.is_set()):
+                raise RuntimeError("请确认双轴已停止自动运行、相机和安全输入已就绪，再单独触发")
+            motion = getattr(rt, "_axis_motion", None)
+            if motion and (motion.drives or motion.fault):
+                raise RuntimeError("双轴仍在操作中或有待确认的故障")
+            levels = inputs(self.io)
+            if (not safety_ready(levels) or levels.get("machine_off", True)
+                    or any(levels.get(k) for k in ("machine_on", "foot_switch", "reset_button"))):
+                raise RuntimeError("请确认安全输入并松开面板按钮和脚踏")
+
     def _poll_single(self, values, now):
         allowed = self._single_allowed()
         if not allowed:
@@ -304,7 +329,7 @@ class AxisPanel:
                 job.sample_panel(self, values, now)
             elif self.single_cycle:
                 self._poll_single(values, now)
-            elif edge and not self.active and self.pending is None:
+            elif edge and not self.active and self.pending is None and not getattr(self.runtime, "_busy", False):
                 if not was_safe or not self.state.safety:
                     self.log("启动被拒绝，请确认光栅无遮挡、设备就绪后再按启动")
                 elif not self.armed or getattr(self.runtime, "_manual_motion_active", False):

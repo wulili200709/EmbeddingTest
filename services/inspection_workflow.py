@@ -346,12 +346,26 @@ def _io_product(data):
     return IOProduct(name, trigger, edge, program)
 
 
+def parse_for_editor(source: str):
+    """Only the offline editor can instantiate the conveyor test rig."""
+    return _parse_document(_load(source), rehearsal=True)
+
+
 def parse(source: str) -> Workflow | IOProduct:
-    data = _load(source)
+    return _parse_document(_load(source), rehearsal=False)
+
+
+def _parse_document(data, *, rehearsal):
+    if (isinstance(data, dict) and isinstance(data.get("设备"), dict)
+            and data["设备"].get("类型") == "皮带工位"):
+        if not rehearsal:
+            raise ValueError("皮带工位仅支持离线测试，不能作为手工线或双轴产品流程启用")
+        from .conveyor_workflow import compile_workflow
+        return compile_workflow(data)
     if isinstance(data, dict) and "流程" in data:
         return _io_product(data)
     if not isinstance(data, dict) or not isinstance(data.get("设备"), dict):
-        raise ValueError("请填写设备和检测流程，或选择「纯 I/O 示例」配置触发与流程")
+        raise ValueError("请填写设备和检测流程，或选择「设备动作控制」配置触发与流程")
     axis = data["设备"].get("类型") == "双轴工位"
     aliases = take_aliases(data)
     version, device, run, steps, result = _fields(

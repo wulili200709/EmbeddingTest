@@ -158,6 +158,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._release_password = self._password_settings["run_password"]
         self._admin_password = self._password_settings["engineer_password"]
         self._audit_store = AuditStore()
+        self._audit_store.load_startup_roster()
         self._audit_store.sync_software_updates()
         self._runtime_results_store = RuntimeRecordStore()
         self._permission_service = PermissionService(self._audit_store)
@@ -220,6 +221,8 @@ class MainWindow(QtWidgets.QMainWindow):
         QtCore.QTimer.singleShot(80, self.runtime_ctrl.initialize_startup_io)
         QtCore.QTimer.singleShot(80, self._start_algorithm_engine_warmup)
         QtCore.QTimer.singleShot(2000, self._startup_auto_connect_runtime_cameras)
+        if self._audit_store.roster_status.startswith("管理员名单未更新"):
+            self._bottom_status_bar.showMessage(self._audit_store.roster_status, 30000)
 
     def _has_permission(self, permission_key: str) -> bool:
         return self._permission_service.has(permission_key)
@@ -424,6 +427,11 @@ class MainWindow(QtWidgets.QMainWindow):
         if user is None:
             QtWidgets.QMessageBox.warning(self, tr("auth.login.title"), tr("auth.login_failed"))
             return
+        if user.must_change_password:
+            if not self._show_change_current_user_password(required=True, initial=password):
+                self._permission_service.logout()
+                self._sync_permission_ui()
+                return
         self._audit_event(module="权限", action="登录", product_name="")
         self._sync_permission_ui()
         self._bottom_status_bar.showMessage(tr("auth.logged_in", user=user.user_name), 3000)
@@ -435,11 +443,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self._sync_permission_ui()
         self._bottom_status_bar.showMessage(tr("auth.logged_out_operator"), 3000)
 
-    def _show_change_current_user_password(self, *, required: bool = False) -> bool:
-        dialog = ChangePasswordDialog(self, title=tr("auth.change_current_password.title"))
+    def _show_change_current_user_password(self, *, required: bool = False, initial=None) -> bool:
+        title = "首次登录 · 请设置个人密码" if required else tr("auth.change_current_password.title")
+        dialog = ChangePasswordDialog(self, title=title)
         while True:
             if dialog.exec() != QtWidgets.QDialog.DialogCode.Accepted:
                 return not required
+            if required and dialog.password() == initial:
+                QtWidgets.QMessageBox.warning(self, title, "新密码不能与初始密码相同。")
+                continue
             try:
                 self._audit_store.set_user_password_by_name(
                     self._permission_service.user_name,
@@ -526,6 +538,12 @@ class MainWindow(QtWidgets.QMainWindow):
             self.runtime_ctrl.refresh_all_status("相机已经连接")
             return
         self.runtime_ctrl.connect_cameras(self._runtime_physical_camera_bindings(bindings))
+
+    def _replay_test_samples(self) -> None:
+        if not self._require_permission("runtime.run", tr("runtime.replay_samples")):
+            return
+        from ui.runtime.sample_replay import replay_test_samples
+        replay_test_samples(self, self.tool_page)
 
     def _trigger_runtime(self) -> None:
         if not self._require_permission("runtime.run", "运行检测"):
@@ -718,14 +736,14 @@ class MainWindow(QtWidgets.QMainWindow):
         self._runtime_mode_settings = merged
 
     def _connect_signals(self) -> None:
+        self.runtime_page.btn_replay_samples.clicked.connect(self._replay_test_samples)
         self.runtime_ctrl.productIOChanged.connect(self.product_io_page.update_job)
         self.motion_bar.bind()
         self.motion_bar.operationChanged.connect(self._update_axis_operation)
         if self.runtime_ctrl.io_profile == "axis":
             self.runtime_page.axis_panel_mode = True
             self.runtime_page.btn_simulate_foot.hide()
-            for role in CAMERA_ROLES:
-                getattr(self.runtime_page, f"btn_trigger_{role}").hide()
+            self.runtime_page._refresh_trigger_buttons()
         self._on_ng_box_signal(False)
         self.runtime_ctrl.ngBoxSignalChanged.connect(self._on_ng_box_signal)
         # ToolPage → MainWindow（跨组件协调）
@@ -1044,7 +1062,16 @@ class MainWindow(QtWidgets.QMainWindow):
         self.lbl_status_io_dot.setStyleSheet(
             "color:#2ea043;font-size:14px;font-weight:bold;" if ready else "color:#c74e39;font-size:14px;font-weight:bold;"
         )
-        self.lbl_status_io_text.setText(tr("status.io_ready") if ready else tr("status.io_failed"))
+        if not ready and detail == "IO closed":
+            detail = tr("status.io_closed")
+            self.lbl_status_io_text.setText(detail)
+        elif not ready and detail.startswith("I/O 关闭失败"):
+            self.lbl_status_io_text.setText(tr("status.io_close_failed"))
+        elif not ready and detail.startswith("I/O 初始化失败"):
+            self.lbl_status_io_text.setText(
+                f'<a href="io-diagnosis" style="color:#ef997c">{tr("status.io_failed")} · {tr("status.io_help")}</a>')
+        else:
+            self.lbl_status_io_text.setText(tr("status.io_ready") if ready else tr("status.io_failed"))
         self.lbl_status_io_text.setToolTip(detail or self.lbl_status_io_text.text())
         self.tool_page.set_runtime_io_state(ready, detail, controller)
 

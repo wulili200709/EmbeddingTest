@@ -6,7 +6,6 @@ import faulthandler
 import tempfile
 from datetime import datetime
 from pathlib import Path
-import subprocess
 import sys
 
 try:
@@ -129,41 +128,6 @@ def _ensure_standard_streams() -> None:
         sys.stderr = _STANDARD_STREAM_LOG
 
 
-def _is_windows_admin() -> bool:
-    try:
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
-    except Exception:
-        return False
-
-
-def _quote_windows_arg(value: str) -> str:
-    return subprocess.list2cmdline([str(value)])
-
-
-def _relaunch_as_admin() -> bool:
-    if sys.platform != "win32" or _is_windows_admin():
-        return False
-
-    if getattr(sys, "frozen", False):
-        executable = sys.executable
-        parameters = " ".join(_quote_windows_arg(arg) for arg in sys.argv[1:])
-    else:
-        executable = sys.executable
-        parameters = " ".join(_quote_windows_arg(arg) for arg in [__file__, *sys.argv[1:]])
-
-    result = ctypes.windll.shell32.ShellExecuteW(
-        None,
-        "runas",
-        executable,
-        parameters,
-        None,
-        1,
-    )
-    if result <= 32:
-        raise RuntimeError(f"Failed to request administrator privileges: ShellExecuteW={result}")
-    return True
-
-
 class _SingleInstanceLock:
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -237,9 +201,6 @@ if __name__ == "__main__":
     _enable_fault_handler_log()
     _SINGLE_INSTANCE_LOCK = _acquire_single_instance_lock()
     if _SINGLE_INSTANCE_LOCK is None:
-        sys.exit(0)
-    if _relaunch_as_admin():
-        _SINGLE_INSTANCE_LOCK.close()
         sys.exit(0)
     from ui.shell.main_window import main
 

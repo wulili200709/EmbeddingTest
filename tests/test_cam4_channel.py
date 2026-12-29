@@ -123,6 +123,37 @@ class FourthChannelTests(unittest.TestCase):
         self.assertEqual(triggered, [4])
         page.close()
 
+    def test_axis_buttons_follow_sparse_channels_and_remain_debug_only(self):
+        from ui.shell.main_window import MainWindow
+        page = RuntimeModePage()
+        self.addCleanup(page.close)
+        window = Mock(runtime_page=page)
+        window.runtime_ctrl.io_profile = "axis"
+        with patch("ui.shell.main_window.connect_runtime_refresh_sources"), \
+                patch("ui.shell.main_window.connect_runtime_dialogs"):
+            MainWindow._connect_signals(window)
+        page.set_configured_camera_roles(["cam1", "cam3"])
+        page.set_active_camera_roles(["cam1", "cam3"])
+        page.set_inspection_items([{"camera_id": role, "item_id": role} for role in CAMERA_ROLES])
+        page.show()
+        self.app.processEvents()
+        self.assertTrue(page.btn_simulate_foot.isHidden())
+        self.assertTrue(page.btn_replay_samples.isHidden())
+        self.assertEqual([r for r in CAMERA_ROLES if getattr(page, f"btn_trigger_{r}").isVisible()],
+                         ["cam1", "cam3"])
+        page.btn_trigger_cam3.click()
+        window._trigger_runtime_camera.assert_called_once_with(3)
+        page.set_final_result("PARKING", "")
+        self.assertFalse(page.btn_trigger_cam3.isEnabled())
+        page.set_final_result("PENDING", "")
+        self.assertTrue(page.btn_trigger_cam3.isEnabled())
+        page.set_trigger_permission(False)
+        self.assertFalse(page.btn_trigger_cam3.isEnabled())
+        page.set_configured_camera_roles(["cam2"])
+        self.assertTrue(page.btn_trigger_cam3.isHidden())
+        self.assertTrue(page.btn_trigger_cam2.isVisible())
+        self.assertFalse(page.btn_trigger_cam2.isEnabled())
+
     def test_trigger_buttons_follow_enabled_channels_on_one_physical_camera(self):
         page = RuntimeModePage()
         self.addCleanup(page.close)

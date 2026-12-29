@@ -1,5 +1,722 @@
 ﻿LC System - 自动版本记录
 
+LC System V3.1.3  2026-12-29T13:32:33+08:00
+构建编号: 20261229T052503161135Z_full
+代码提交: 4cea39556d0d4ddde00a0c6a41676728bd1a430b
+  - 停止原订单检测并取消待触发请求，保留已连接的 I/O 板和双轴安全监控，状态栏区分主动断开和初始化失败。
+  - 双轴在检测上一张图时可移动至下一点，拍照前等待上一点结果，保留自定义拍后动作顺序和回避让点前的完整性检查；多光源通道可同时采集下一张图。
+  - 普通工位和双轴工位的运行页均隐藏“测试样本回放”按钮，保留已有测试样本和回放功能。
+  - 主程序启动时不再请求管理员提权或重启进程，保留单实例检查和软件内的账号权限管理。
+  - 双轴工位空闲且安全输入就绪时，可在当前位置单独拍照检测指定通道，保持双轴不动，调试结果不计入整件产量。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M Main.py
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M devices/di_poller.py
+   M devices/io_controller.py
+   M devices/io_mapping.py
+   M devices/nkio_board.py
+   M docs/YAML检测流程试用说明.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.1.0.json
+   M requirements.txt
+   M services/inspection_workflow.py
+   M services/machine_io.py
+   M services/workflow_io.py
+   M tests/test_automatic_motion.py
+   M tests/test_cam4_channel.py
+   M tests/test_io_debug_channels.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_ng_box_release.py
+   M tests/test_product_io.py
+   M tests/test_shared_camera_stream.py
+   M tests/test_station_ng_interlock.py
+   M tools/generate_seed_audit_db.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/i18n.py
+   M ui/io_test_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shell/audit_dialogs.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/workflow_dialog.py
+  ?? application/runtime/io_startup.py
+  ?? common/admin_trust.py
+  ?? config/admin_users.lic
+  ?? config/defaults/conveyor_control.json
+  ?? config/defaults/io_mapping_conveyor.json
+  ?? config/defaults/workflows/conveyor.yaml
+  ?? config/examples/io_mapping_ng_box_or.json
+  ?? docs/16I16O板卡启动排查.md
+  ?? docs/examples/皮带线新增确认点.yaml
+  ?? docs/images/workflow-conveyor.png
+  ?? docs/管理员名单授权.md
+  ?? domain/conveyor_components.py
+  ?? domain/conveyor_line.py
+  ?? infrastructure/admin_license.py
+  ?? releases/builds/3.1.1/
+  ?? releases/builds/3.1.2/
+  ?? releases/builds/3.1.3/
+  ?? releases/notes/3.1.1.json
+  ?? releases/notes/3.1.2.json
+  ?? releases/notes/3.1.3.json
+  ?? run_conveyor_demo.bat
+  ?? services/conveyor_rehearsal.py
+  ?? services/conveyor_workflow.py
+  ?? tests/test_admin_issuer.py
+  ?? tests/test_admin_license.py
+  ?? tests/test_conveyor_line.py
+  ?? tests/test_conveyor_workflow.py
+  ?? tests/test_io_startup.py
+  ?? tests/test_runtime_sample_replay.py
+  ?? tests/test_workflow_language.py
+  ?? tmp/
+  ?? tools/admin_issuer.py
+  ?? tools/build_admin_issuer.ps1
+  ?? tools/issuer_text.py
+  ?? tools/roster_issuer.py
+  ?? tools/roster_vault.py
+  ?? ui/conveyor_preview.py
+  ?? ui/conveyor_text.py
+  ?? ui/runtime/sample_replay.py
+  ?? ui/workflow_errors.py
+  ?? ui/workflow_guide.py
+  ?? ui/workflow_text.py
+EXE SHA-256: fab1b84cfb0c8f5b9f4ec6601fe5f41820015dc31c9a1182ed3f0f9fc31ba4f7
+
+LC System V3.1.3  2026-12-29T12:54:56+08:00
+构建编号: 20261229T044253379132Z_full
+代码提交: 4cea39556d0d4ddde00a0c6a41676728bd1a430b
+  - 停止原订单检测并取消待触发请求，保留已连接的 I/O 板和双轴安全监控，状态栏区分主动断开和初始化失败。
+  - 双轴在检测上一张图时可移动至下一点，拍照前等待上一点结果，保留自定义拍后动作顺序和回避让点前的完整性检查；多光源通道可同时采集下一张图。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/execution.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M devices/di_poller.py
+   M devices/io_controller.py
+   M devices/io_mapping.py
+   M devices/nkio_board.py
+   M docs/YAML检测流程试用说明.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.1.0.json
+   M requirements.txt
+   M services/inspection_workflow.py
+   M services/machine_io.py
+   M services/workflow_io.py
+   M tests/test_automatic_motion.py
+   M tests/test_io_debug_channels.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_ng_box_release.py
+   M tests/test_product_io.py
+   M tests/test_shared_camera_stream.py
+   M tests/test_station_ng_interlock.py
+   M tools/generate_seed_audit_db.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/i18n.py
+   M ui/io_test_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shell/audit_dialogs.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/workflow_dialog.py
+  ?? application/runtime/io_startup.py
+  ?? common/admin_trust.py
+  ?? config/admin_users.lic
+  ?? config/defaults/conveyor_control.json
+  ?? config/defaults/io_mapping_conveyor.json
+  ?? config/defaults/workflows/conveyor.yaml
+  ?? config/examples/io_mapping_ng_box_or.json
+  ?? docs/16I16O板卡启动排查.md
+  ?? docs/examples/皮带线新增确认点.yaml
+  ?? docs/images/workflow-conveyor.png
+  ?? docs/管理员名单授权.md
+  ?? domain/conveyor_components.py
+  ?? domain/conveyor_line.py
+  ?? infrastructure/admin_license.py
+  ?? releases/builds/3.1.1/
+  ?? releases/builds/3.1.2/
+  ?? releases/builds/3.1.3/
+  ?? releases/notes/3.1.1.json
+  ?? releases/notes/3.1.2.json
+  ?? releases/notes/3.1.3.json
+  ?? run_conveyor_demo.bat
+  ?? services/conveyor_rehearsal.py
+  ?? services/conveyor_workflow.py
+  ?? tests/test_admin_issuer.py
+  ?? tests/test_admin_license.py
+  ?? tests/test_conveyor_line.py
+  ?? tests/test_conveyor_workflow.py
+  ?? tests/test_io_startup.py
+  ?? tests/test_runtime_sample_replay.py
+  ?? tests/test_workflow_language.py
+  ?? tmp/
+  ?? tools/admin_issuer.py
+  ?? tools/build_admin_issuer.ps1
+  ?? tools/issuer_text.py
+  ?? tools/roster_issuer.py
+  ?? tools/roster_vault.py
+  ?? ui/conveyor_preview.py
+  ?? ui/conveyor_text.py
+  ?? ui/runtime/sample_replay.py
+  ?? ui/workflow_errors.py
+  ?? ui/workflow_guide.py
+  ?? ui/workflow_text.py
+EXE SHA-256: 25c604c5f72f0189198cce01384ac4ea1f0eccc6d38995b3074fb99462974435
+
+LC System V3.1.3  2026-12-28T13:09:57+08:00
+构建编号: 20261228T045916528833Z_full
+代码提交: 4cea39556d0d4ddde00a0c6a41676728bd1a430b
+  - 停止原订单检测并取消待触发请求，保留已连接的 I/O 板和双轴安全监控，状态栏区分主动断开和初始化失败。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M devices/di_poller.py
+   M devices/io_controller.py
+   M devices/io_mapping.py
+   M devices/nkio_board.py
+   M docs/YAML检测流程试用说明.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.1.0.json
+   M requirements.txt
+   M services/inspection_workflow.py
+   M services/machine_io.py
+   M services/workflow_io.py
+   M tests/test_io_debug_channels.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_ng_box_release.py
+   M tests/test_product_io.py
+   M tests/test_station_ng_interlock.py
+   M tools/generate_seed_audit_db.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/i18n.py
+   M ui/io_test_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shell/audit_dialogs.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/workflow_dialog.py
+  ?? application/runtime/io_startup.py
+  ?? common/admin_trust.py
+  ?? config/admin_users.lic
+  ?? config/defaults/conveyor_control.json
+  ?? config/defaults/io_mapping_conveyor.json
+  ?? config/defaults/workflows/conveyor.yaml
+  ?? config/examples/io_mapping_ng_box_or.json
+  ?? docs/16I16O板卡启动排查.md
+  ?? docs/examples/皮带线新增确认点.yaml
+  ?? docs/images/workflow-conveyor.png
+  ?? docs/管理员名单授权.md
+  ?? domain/conveyor_components.py
+  ?? domain/conveyor_line.py
+  ?? infrastructure/admin_license.py
+  ?? releases/builds/3.1.1/
+  ?? releases/builds/3.1.2/
+  ?? releases/builds/3.1.3/
+  ?? releases/notes/3.1.1.json
+  ?? releases/notes/3.1.2.json
+  ?? releases/notes/3.1.3.json
+  ?? run_conveyor_demo.bat
+  ?? services/conveyor_rehearsal.py
+  ?? services/conveyor_workflow.py
+  ?? tests/test_admin_issuer.py
+  ?? tests/test_admin_license.py
+  ?? tests/test_conveyor_line.py
+  ?? tests/test_conveyor_workflow.py
+  ?? tests/test_io_startup.py
+  ?? tests/test_runtime_sample_replay.py
+  ?? tests/test_workflow_language.py
+  ?? tools/admin_issuer.py
+  ?? tools/build_admin_issuer.ps1
+  ?? tools/issuer_text.py
+  ?? tools/roster_issuer.py
+  ?? tools/roster_vault.py
+  ?? ui/conveyor_preview.py
+  ?? ui/conveyor_text.py
+  ?? ui/runtime/sample_replay.py
+  ?? ui/workflow_errors.py
+  ?? ui/workflow_guide.py
+  ?? ui/workflow_text.py
+说明: 此构建不含 WinRing0.sys 和 WinRing0x64.sys。仅供离线验证，未验证实体板卡、伺服和安全输入。请勿直接替换在用机台软件。
+EXE SHA-256: cdbfdd34c11cdcb12746d4e15adeba782210a3499c90bd5acde26cd567462d42
+
+LC System V3.1.3  2026-12-25T16:58:21+08:00
+构建编号: 20261225T085639531118Z_full
+代码提交: 4cea39556d0d4ddde00a0c6a41676728bd1a430b
+  - 停止原订单检测并取消待触发请求，保留已连接的 I/O 板和双轴安全监控，状态栏区分主动断开和初始化失败。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/hardware.py
+   M application/runtime/motion.py
+   M application/runtime_context.py
+   M devices/di_poller.py
+   M devices/io_controller.py
+   M devices/io_mapping.py
+   M devices/nkio_board.py
+   M docs/YAML检测流程试用说明.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.1.0.json
+   M requirements.txt
+   M services/inspection_workflow.py
+   M services/machine_io.py
+   M services/workflow_io.py
+   M tests/test_io_debug_channels.py
+   M tests/test_localization_groups_main_integration.py
+   M tests/test_ng_box_release.py
+   M tests/test_product_io.py
+   M tests/test_station_ng_interlock.py
+   M tools/generate_seed_audit_db.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/i18n.py
+   M ui/io_test_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shell/audit_dialogs.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/shell/runtime_bridge.py
+   M ui/workflow_dialog.py
+  ?? application/runtime/io_startup.py
+  ?? common/admin_trust.py
+  ?? config/admin_users.lic
+  ?? config/defaults/conveyor_control.json
+  ?? config/defaults/io_mapping_conveyor.json
+  ?? config/defaults/workflows/conveyor.yaml
+  ?? config/examples/io_mapping_ng_box_or.json
+  ?? docs/16I16O板卡启动排查.md
+  ?? docs/examples/皮带线新增确认点.yaml
+  ?? docs/images/workflow-conveyor.png
+  ?? docs/管理员名单授权.md
+  ?? domain/conveyor_components.py
+  ?? domain/conveyor_line.py
+  ?? infrastructure/admin_license.py
+  ?? releases/builds/3.1.1/
+  ?? releases/builds/3.1.2/
+  ?? releases/notes/3.1.1.json
+  ?? releases/notes/3.1.2.json
+  ?? releases/notes/3.1.3.json
+  ?? run_conveyor_demo.bat
+  ?? services/conveyor_rehearsal.py
+  ?? services/conveyor_workflow.py
+  ?? tests/test_admin_issuer.py
+  ?? tests/test_admin_license.py
+  ?? tests/test_conveyor_line.py
+  ?? tests/test_conveyor_workflow.py
+  ?? tests/test_io_startup.py
+  ?? tests/test_runtime_sample_replay.py
+  ?? tests/test_workflow_language.py
+  ?? tools/admin_issuer.py
+  ?? tools/build_admin_issuer.ps1
+  ?? tools/issuer_text.py
+  ?? tools/roster_issuer.py
+  ?? tools/roster_vault.py
+  ?? ui/conveyor_preview.py
+  ?? ui/conveyor_text.py
+  ?? ui/runtime/sample_replay.py
+  ?? ui/workflow_errors.py
+  ?? ui/workflow_guide.py
+  ?? ui/workflow_text.py
+说明: 本次构建未包含 WinRing0x64.sys，Windows 安全防护阻止了该驱动的复制。已核对 EXE 版本和订单切换修复，未验证实体 I/O 功能。该包仅供离线验证，机台部署前须由设备供应商确认兼容且受支持的 I/O 驱动。
+EXE SHA-256: ef348a09162018928066ebc0a9187a67e03c61ba5b8662ed69facb1b40c18fe6
+
+LC System V3.1.2  2026-12-23T11:13:44+08:00
+构建编号: 20261223T030916631107Z_full
+代码提交: 4cea39556d0d4ddde00a0c6a41676728bd1a430b
+  - 完整版启动时验证 config/admin_users.lic，按工号新增管理员并保留已有用户的密码、角色和启停状态，签名错误或版本过旧时保留原账号。
+  - 人员管理仅向超级管理员开放，普通管理员无法自行添加其他管理员。
+  - 名单工号统一使用初始密码，首次登录不再强制修改密码，保留已修改的个人密码和超级管理员的独立密码。
+  - 精简按钮和提示，记住所选语言，授权窗口只显示普通管理员工号，新建密钥备份不包含超级管理员初始密码。
+  - 手工线、双轴、皮带线、设备联动和 I/O 测试提供英文对照、预演、点位及排查提示，编辑、保存和启用继续使用原有 YAML 格式。
+  - 可按机台配置多个 NG 盒输入，锁定后任一路触发并通过消抖即可解锁，原单路接线和 YAML 流程继续适用。
+  - 按当前产品和相机的测试列表逐张离线检测，可暂停、切换图片和查看检测框及判定结果，不触发机台或计入生产记录。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/hardware.py
+   M application/runtime_context.py
+   M devices/di_poller.py
+   M devices/io_controller.py
+   M devices/io_mapping.py
+   M devices/nkio_board.py
+   M docs/YAML检测流程试用说明.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.1.0.json
+   M requirements.txt
+   M services/inspection_workflow.py
+   M services/machine_io.py
+   M services/workflow_io.py
+   M tests/test_io_debug_channels.py
+   M tests/test_ng_box_release.py
+   M tests/test_station_ng_interlock.py
+   M tools/generate_seed_audit_db.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/i18n.py
+   M ui/io_test_dialog.py
+   M ui/runtime/runtime_mode_pyside6.py
+   M ui/shell/audit_dialogs.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/workflow_dialog.py
+  ?? application/runtime/io_startup.py
+  ?? common/admin_trust.py
+  ?? config/admin_users.lic
+  ?? config/defaults/conveyor_control.json
+  ?? config/defaults/io_mapping_conveyor.json
+  ?? config/defaults/workflows/conveyor.yaml
+  ?? config/examples/io_mapping_ng_box_or.json
+  ?? docs/16I16O板卡启动排查.md
+  ?? docs/examples/皮带线新增确认点.yaml
+  ?? docs/images/workflow-conveyor.png
+  ?? docs/管理员名单授权.md
+  ?? domain/conveyor_components.py
+  ?? domain/conveyor_line.py
+  ?? infrastructure/admin_license.py
+  ?? releases/builds/3.1.1/
+  ?? releases/builds/3.1.2/
+  ?? releases/notes/3.1.1.json
+  ?? releases/notes/3.1.2.json
+  ?? run_conveyor_demo.bat
+  ?? services/conveyor_rehearsal.py
+  ?? services/conveyor_workflow.py
+  ?? tests/test_admin_issuer.py
+  ?? tests/test_admin_license.py
+  ?? tests/test_conveyor_line.py
+  ?? tests/test_conveyor_workflow.py
+  ?? tests/test_io_startup.py
+  ?? tests/test_runtime_sample_replay.py
+  ?? tests/test_workflow_language.py
+  ?? tools/admin_issuer.py
+  ?? tools/build_admin_issuer.ps1
+  ?? tools/issuer_text.py
+  ?? tools/roster_issuer.py
+  ?? tools/roster_vault.py
+  ?? ui/conveyor_preview.py
+  ?? ui/conveyor_text.py
+  ?? ui/runtime/sample_replay.py
+  ?? ui/workflow_errors.py
+  ?? ui/workflow_guide.py
+  ?? ui/workflow_text.py
+EXE SHA-256: 4d8418aeee324ddc4f296e88b9a762223a060e2a969f7531349190a687c5c198
+
+LC System V3.1.2  2026-12-22T09:48:17+08:00
+构建编号: 20261222T014706488549Z_full
+代码提交: 4cea39556d0d4ddde00a0c6a41676728bd1a430b
+  - 完整版启动时验证 config/admin_users.lic，按工号新增管理员并保留已有用户的密码、角色和启停状态，签名错误或版本过旧时保留原账号。
+  - 人员管理仅向超级管理员开放，普通管理员无法自行添加其他管理员。
+  - 名单工号统一使用初始密码，首次登录不再强制修改密码，保留已修改的个人密码和超级管理员的独立密码。
+  - 精简按钮和提示，记住所选语言，授权窗口只显示普通管理员工号，新建密钥备份不包含超级管理员初始密码。
+  - 手工线、双轴、皮带线、设备联动和 I/O 测试提供英文对照、预演、点位及排查提示，编辑、保存和启用继续使用原有 YAML 格式。
+  - 可按机台配置多个 NG 盒输入，锁定后任一路触发并通过消抖即可解锁，原单路接线和 YAML 流程继续适用。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/controller.py
+   M application/runtime/hardware.py
+   M devices/di_poller.py
+   M devices/io_controller.py
+   M devices/io_mapping.py
+   M devices/nkio_board.py
+   M docs/YAML检测流程试用说明.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.1.0.json
+   M requirements.txt
+   M services/inspection_workflow.py
+   M services/machine_io.py
+   M services/workflow_io.py
+   M tests/test_io_debug_channels.py
+   M tests/test_ng_box_release.py
+   M tests/test_station_ng_interlock.py
+   M tools/generate_seed_audit_db.py
+   M ui/debug/tool_page/debug_io_flow.py
+   M ui/i18n.py
+   M ui/io_test_dialog.py
+   M ui/shell/audit_dialogs.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/workflow_dialog.py
+  ?? application/runtime/io_startup.py
+  ?? common/admin_trust.py
+  ?? config/admin_users.lic
+  ?? config/defaults/conveyor_control.json
+  ?? config/defaults/io_mapping_conveyor.json
+  ?? config/defaults/workflows/conveyor.yaml
+  ?? config/examples/io_mapping_ng_box_or.json
+  ?? docs/16I16O板卡启动排查.md
+  ?? docs/examples/皮带线新增确认点.yaml
+  ?? docs/images/workflow-conveyor.png
+  ?? docs/管理员名单授权.md
+  ?? domain/conveyor_components.py
+  ?? domain/conveyor_line.py
+  ?? infrastructure/admin_license.py
+  ?? releases/builds/3.1.1/
+  ?? releases/builds/3.1.2/
+  ?? releases/notes/3.1.1.json
+  ?? releases/notes/3.1.2.json
+  ?? run_conveyor_demo.bat
+  ?? services/conveyor_rehearsal.py
+  ?? services/conveyor_workflow.py
+  ?? tests/test_admin_issuer.py
+  ?? tests/test_admin_license.py
+  ?? tests/test_conveyor_line.py
+  ?? tests/test_conveyor_workflow.py
+  ?? tests/test_io_startup.py
+  ?? tests/test_workflow_language.py
+  ?? tools/admin_issuer.py
+  ?? tools/build_admin_issuer.ps1
+  ?? tools/issuer_text.py
+  ?? tools/roster_issuer.py
+  ?? tools/roster_vault.py
+  ?? ui/conveyor_preview.py
+  ?? ui/conveyor_text.py
+  ?? ui/workflow_errors.py
+  ?? ui/workflow_guide.py
+  ?? ui/workflow_text.py
+EXE SHA-256: bd026e1e04b9cbaad1096af63837be2005f4bbf85378eb0914289e61e40be1b9
+
+LC System V3.1.2  2026-12-20T12:32:39+08:00
+构建编号: 20261220T043216999031Z_full
+代码提交: 4cea39556d0d4ddde00a0c6a41676728bd1a430b
+  - 完整版启动时验证 config/admin_users.lic，按工号新增管理员并保留已有用户的密码、角色和启停状态，签名错误或版本过旧时保留原账号。
+  - 人员管理仅向超级管理员开放，普通管理员无法自行添加其他管理员。
+  - 名单工号统一使用初始密码，首次登录不再强制修改密码，保留已修改的个人密码和超级管理员的独立密码。
+  - 精简按钮和提示，记住所选语言，授权窗口只显示普通管理员工号，新建密钥备份不包含超级管理员初始密码。
+  - 手工线、双轴、皮带线、设备联动和 I/O 测试提供英文对照、预演、点位及排查提示，编辑、保存和启用继续使用原有 YAML 格式。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/hardware.py
+   M devices/nkio_board.py
+   M docs/YAML检测流程试用说明.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.1.0.json
+   M requirements.txt
+   M services/inspection_workflow.py
+   M tools/generate_seed_audit_db.py
+   M ui/i18n.py
+   M ui/io_test_dialog.py
+   M ui/shell/audit_dialogs.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/workflow_dialog.py
+  ?? application/runtime/io_startup.py
+  ?? common/admin_trust.py
+  ?? config/admin_users.lic
+  ?? config/defaults/conveyor_control.json
+  ?? config/defaults/io_mapping_conveyor.json
+  ?? config/defaults/workflows/conveyor.yaml
+  ?? docs/16I16O板卡启动排查.md
+  ?? docs/examples/皮带线新增确认点.yaml
+  ?? docs/images/workflow-conveyor.png
+  ?? docs/管理员名单授权.md
+  ?? domain/conveyor_components.py
+  ?? domain/conveyor_line.py
+  ?? infrastructure/admin_license.py
+  ?? releases/builds/3.1.1/
+  ?? releases/builds/3.1.2/
+  ?? releases/notes/3.1.1.json
+  ?? releases/notes/3.1.2.json
+  ?? run_conveyor_demo.bat
+  ?? services/conveyor_rehearsal.py
+  ?? services/conveyor_workflow.py
+  ?? tests/test_admin_issuer.py
+  ?? tests/test_admin_license.py
+  ?? tests/test_conveyor_line.py
+  ?? tests/test_conveyor_workflow.py
+  ?? tests/test_io_startup.py
+  ?? tools/admin_issuer.py
+  ?? tools/build_admin_issuer.ps1
+  ?? tools/issuer_text.py
+  ?? tools/roster_issuer.py
+  ?? tools/roster_vault.py
+  ?? ui/conveyor_preview.py
+  ?? ui/conveyor_text.py
+  ?? ui/workflow_errors.py
+  ?? ui/workflow_guide.py
+  ?? ui/workflow_text.py
+EXE SHA-256: 8104ac393052f4723762fe4f04823dc876c7b249c27c103251f867a0c719048e
+
+LC System V3.1.2  2026-12-20T12:02:55+08:00
+构建编号: 20261220T040222237766Z_full
+代码提交: 4cea39556d0d4ddde00a0c6a41676728bd1a430b
+  - 完整版启动时验证 config/admin_users.lic，按工号新增管理员并保留已有用户的密码、角色和启停状态，签名错误或版本过旧时保留原账号。
+  - 人员管理仅向超级管理员开放，普通管理员无法自行添加其他管理员。
+  - 名单工号统一使用初始密码，首次登录不再强制修改密码，保留已修改的个人密码和超级管理员的独立密码。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/hardware.py
+   M devices/nkio_board.py
+   M docs/YAML检测流程试用说明.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.1.0.json
+   M requirements.txt
+   M services/inspection_workflow.py
+   M tools/generate_seed_audit_db.py
+   M ui/i18n.py
+   M ui/shell/audit_dialogs.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/workflow_dialog.py
+  ?? application/runtime/io_startup.py
+  ?? common/admin_trust.py
+  ?? config/admin_users.lic
+  ?? config/defaults/conveyor_control.json
+  ?? config/defaults/io_mapping_conveyor.json
+  ?? config/defaults/workflows/conveyor.yaml
+  ?? docs/16I16O板卡启动排查.md
+  ?? docs/examples/皮带线新增确认点.yaml
+  ?? docs/images/workflow-conveyor.png
+  ?? docs/管理员名单授权.md
+  ?? domain/conveyor_components.py
+  ?? domain/conveyor_line.py
+  ?? infrastructure/admin_license.py
+  ?? releases/builds/3.1.1/
+  ?? releases/builds/3.1.2/
+  ?? releases/notes/3.1.1.json
+  ?? releases/notes/3.1.2.json
+  ?? run_conveyor_demo.bat
+  ?? services/conveyor_rehearsal.py
+  ?? services/conveyor_workflow.py
+  ?? tests/test_admin_issuer.py
+  ?? tests/test_admin_license.py
+  ?? tests/test_conveyor_line.py
+  ?? tests/test_conveyor_workflow.py
+  ?? tests/test_io_startup.py
+  ?? tools/admin_issuer.py
+  ?? tools/build_admin_issuer.ps1
+  ?? tools/roster_issuer.py
+  ?? tools/roster_vault.py
+  ?? ui/conveyor_preview.py
+EXE SHA-256: 1149086569dc16cc859a9a616d1c80b3ffdef744b22f7e8643e32aade7679478
+
+LC System V3.1.2  2026-12-20T11:29:40+08:00
+构建编号: 20261220T031759898549Z_full
+代码提交: 4cea39556d0d4ddde00a0c6a41676728bd1a430b
+  - 完整版启动时验证 config/admin_users.lic，按工号新增管理员并保留已有用户的密码、角色和启停状态，签名错误或版本过旧时保留原账号。
+  - 新装系统及授权导入的新账号首次登录须修改个人密码，取消改密不会授予权限，人员管理仅向超级管理员开放。
+构建时未提交的文件改动:
+  M LC_System.spec
+   M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/hardware.py
+   M devices/nkio_board.py
+   M docs/YAML检测流程试用说明.md
+   M infrastructure/audit_store.py
+   M releases/VERSION_HISTORY.txt
+   M releases/history.json
+   M releases/notes/3.1.0.json
+   M requirements.txt
+   M services/inspection_workflow.py
+   M tools/generate_seed_audit_db.py
+   M ui/i18n.py
+   M ui/shell/audit_dialogs.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/workflow_dialog.py
+  ?? application/runtime/io_startup.py
+  ?? common/admin_trust.py
+  ?? config/admin_users.lic
+  ?? config/defaults/conveyor_control.json
+  ?? config/defaults/io_mapping_conveyor.json
+  ?? config/defaults/workflows/conveyor.yaml
+  ?? docs/16I16O板卡启动排查.md
+  ?? docs/examples/皮带线新增确认点.yaml
+  ?? docs/images/workflow-conveyor.png
+  ?? domain/conveyor_components.py
+  ?? domain/conveyor_line.py
+  ?? infrastructure/admin_license.py
+  ?? releases/builds/3.1.1/
+  ?? releases/notes/3.1.1.json
+  ?? releases/notes/3.1.2.json
+  ?? run_conveyor_demo.bat
+  ?? services/conveyor_rehearsal.py
+  ?? services/conveyor_workflow.py
+  ?? tests/test_conveyor_line.py
+  ?? tests/test_conveyor_workflow.py
+  ?? tests/test_io_startup.py
+  ?? tools/roster_issuer.py
+  ?? tools/roster_vault.py
+  ?? ui/conveyor_preview.py
+EXE SHA-256: bad79a97b8c9c6ddad9145de2820bf497870b24e6cd8d91b8ac5c61c12c195ae
+
+LC System V3.1.1  2026-12-20T10:10:33+08:00
+构建编号: 20261220T015823128444Z_full
+代码提交: 4cea39556d0d4ddde00a0c6a41676728bd1a430b
+  - 检测流程窗口的六个入口改为手工线检测、双轴定位检测、皮带线检测（离线）、视觉与设备联动、设备动作控制和 I/O 点位定义。
+  - 初始化失败时可从状态栏查看并复制诊断信息，日志记录每次连接的配置、SDK 路径、所用时间和结果，便于对照重试前后的差异。
+  - SDK 已初始化但首次读取输出失败时释放板卡，双轴面板启动中途出错时先停止已启动的监听线程，再关闭连接。
+构建时未提交的文件改动:
+  M VERSION
+   M application/runtime/axis_panel.py
+   M application/runtime/hardware.py
+   M devices/nkio_board.py
+   M docs/YAML检测流程试用说明.md
+   M releases/notes/3.1.0.json
+   M services/inspection_workflow.py
+   M ui/i18n.py
+   M ui/shell/chrome.py
+   M ui/shell/main_window.py
+   M ui/workflow_dialog.py
+  ?? application/runtime/io_startup.py
+  ?? config/defaults/conveyor_control.json
+  ?? config/defaults/io_mapping_conveyor.json
+  ?? config/defaults/workflows/conveyor.yaml
+  ?? docs/examples/皮带线新增确认点.yaml
+  ?? docs/images/workflow-conveyor.png
+  ?? domain/conveyor_components.py
+  ?? domain/conveyor_line.py
+  ?? releases/notes/3.1.1.json
+  ?? run_conveyor_demo.bat
+  ?? services/conveyor_rehearsal.py
+  ?? services/conveyor_workflow.py
+  ?? tests/test_conveyor_line.py
+  ?? tests/test_conveyor_workflow.py
+  ?? tmp/
+  ?? ui/conveyor_preview.py
+EXE SHA-256: dc0640dccb697399418e32b8e3e149a2f92b02aca4fdbbd3d39f950897602ae6
+
 LC System V3.1.0  2026-12-17T15:20:52+08:00
 构建编号: 20261217T072005493517Z_full
 代码提交: 45d6ecbdd7935bb7d972e00589a756b3f31da7e5

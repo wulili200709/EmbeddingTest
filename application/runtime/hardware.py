@@ -121,70 +121,72 @@ def _rebuild_runner(runtime, *, frame_grab_service=None) -> bool:
     return True
 
 
-def _try_create_io_controller(runtime):
+def _try_create_io_controller(runtime, *, source="相机连接"):
     from . import controller as runtime_controller_module
-
-    if (
-        runtime_controller_module.DiMonitor is None
-        or runtime_controller_module.IoManager is None
-        or runtime_controller_module.LightController is None
-        or runtime_controller_module.TowerLightController is None
-    ):
-        runtime.logAppended.emit("[IO] real IO controller unavailable, fallback to UI-only mode")
-        runtime._emit_io_status(False, "real IO controller unavailable")
-        return None
+    from .io_startup import IoStartup
 
     profile = getattr(runtime, "io_profile", "legacy")
+    attempt = IoStartup(profile, source)
+    controller = None
     try:
-        mapping_path = io_path(packaged_embedding_test_root(__file__), profile)
+        if getattr(runtime, "_import_error", None) is not None:
+            raise RuntimeError(f"runtime import error: {runtime._import_error}")
+        if any(item is None for item in (runtime_controller_module.DiMonitor,
+                                         runtime_controller_module.IoManager,
+                                         runtime_controller_module.LightController,
+                                         runtime_controller_module.TowerLightController)):
+            raise RuntimeError("real IO controller unavailable")
+
+        attempt.stage = "点位映射"
+        attempt.mapping = io_path(packaged_embedding_test_root(__file__), profile)
+        if not attempt.mapping.is_file():
+            raise FileNotFoundError(f"missing IO mapping config: {attempt.mapping}")
         if profile == "axis":
-            validate_wiring(mapping_path)
-    except Exception as exc:
-        runtime.logAppended.emit(f"[IO] {exc}")
-        runtime._emit_io_status(False, str(exc))
-        return None
-    if not mapping_path.exists():
-        runtime.logAppended.emit(f"[IO] missing IO mapping config: {mapping_path}")
-        runtime._emit_io_status(False, f"missing IO mapping config: {mapping_path}")
-        return None
+            validate_wiring(attempt.mapping)
+        else:
+            from devices.io_mapping import IoMapping
+            IoMapping.from_json_file(attempt.mapping)
 
-    runtime_options = _load_nkio_runtime_options(mapping_path)
-    configured_board_config = runtime_options.get("nkio_config_path")
-    board_config_path = Path(configured_board_config) if configured_board_config else runtime._find_nkio_config_path()
-    if board_config_path is None:
-        runtime.logAppended.emit("[IO] missing nkio_config.ini, fallback to UI-only mode")
-        runtime._emit_io_status(False, "missing nkio_config.ini")
-        return None
-    if not Path(board_config_path).exists():
-        runtime.logAppended.emit(f"[IO] configured nkio_config.ini missing: {board_config_path}")
-        runtime._emit_io_status(False, f"configured nkio_config.ini missing: {board_config_path}")
-        return None
+        attempt.stage = "板卡配置"
+        options = _load_nkio_runtime_options(attempt.mapping)
+        configured = options.get("nkio_config_path")
+        attempt.ini = Path(configured) if configured else runtime._find_nkio_config_path()
+        if not attempt.ini or not Path(attempt.ini).is_file():
+            raise FileNotFoundError(f"missing nkio_config.ini: {attempt.ini or 'select.ini'}")
 
-    dll_path = runtime_options.get("nkio_dll_path")
-
-    try:
+        attempt.stage = "加载 DLL"
+        attempt.dll = options.get("nkio_dll_path")
+        attempt.record("begin")
         controller = runtime_controller_module.IoManager.from_config_file(
-            board_config_path,
-            mapping_path,
-            dll_path=dll_path,
-        )
+            attempt.ini, attempt.mapping, dll_path=attempt.dll)
+        raw = getattr(getattr(controller, "board", None), "raw", None)
+        attempt.dll = getattr(raw, "dll_path", attempt.dll)
+        attempt.stage = "板卡初始化"
+        attempt.record("opening")
         controller.open()
         if profile == "axis":
             from .axis_panel import AxisPanel
-            try:
-                controller.clear_outputs()
-                runtime._axis_panel = AxisPanel(runtime, controller)
-                runtime._axis_panel.start()
-            except Exception:
-                controller.close()
-                raise
+            attempt.stage = "双轴输出初始化"
+            controller.clear_outputs()
+            attempt.stage = "双轴面板"
+            panel = AxisPanel(runtime, controller)
+            panel.start()
+            runtime._axis_panel = panel
     except Exception as exc:
-        runtime.logAppended.emit(f"[IO] failed to initialize real IO: {exc}")
-        runtime._emit_io_status(False, f"failed to initialize real IO: {exc}")
+        if controller is not None and getattr(controller, "is_open", False):
+            try:
+                controller.close()
+            except Exception as cleanup_error:
+                exc.add_note(f"板卡关闭失败 {cleanup_error}")
+        detail = attempt.failure(exc)
+        runtime.logAppended.emit(f"[IO] {detail.splitlines()[0]}  {exc}")
+        runtime._emit_io_status(False, detail)
         return None
 
-    runtime.logAppended.emit(f"[IO] using real IO: {board_config_path}")
-    runtime._emit_io_status(True, f"real IO ready: {board_config_path}", controller)
+    attempt.stage = "就绪"
+    attempt.record("ready")
+    runtime.logAppended.emit(f"[IO] using real IO: {attempt.ini}")
+    runtime._emit_io_status(True, f"real IO ready: {attempt.ini}", controller)
     return controller
 
 
@@ -192,15 +194,12 @@ def _initialize_startup_io(runtime, force: bool = False) -> bool:
     if force and getattr(runtime, "_axis_panel", None) is not None and (runtime._busy or runtime._di_poller is not None):
         runtime.logAppended.emit("[IO] 请先停止运行并断开相机再重新初始化")
         return False
-    if runtime._import_error is not None:
-        runtime._emit_io_status(False, f"runtime import error: {runtime._import_error}")
-        return False
     if runtime._io_controller is not None and getattr(runtime._io_controller, "is_open", False) and not force:
         runtime._emit_io_status(True, runtime._io_status_detail or "real IO ready", runtime._io_controller)
         return True
     if runtime._io_controller is not None:
         runtime._close_io_controller()
-    runtime._io_controller = runtime._try_create_io_controller()
+    runtime._io_controller = runtime._try_create_io_controller(source="手动重试" if force else "启动或监听")
     return runtime._io_controller is not None
 
 
@@ -213,6 +212,19 @@ def _close_io_controller(runtime) -> None:
     if getattr(runtime, "_axis_panel", None) is not None:
         runtime._axis_panel.close()
         runtime._axis_panel = None
+    _stop_inspection_lights(runtime)
+    if runtime._io_controller is not None:
+        try:
+            runtime._io_controller.close()
+        except Exception as exc:
+            runtime.logAppended.emit(f"[IO] 关闭板卡失败 · {exc}")
+            runtime._emit_io_status(False, f"I/O 关闭失败 · {exc}")
+            return
+        runtime._emit_io_status(False, "IO closed")
+
+
+def _stop_inspection_lights(runtime) -> None:
+    # Do not clear the entire board. The axis panel owns the cabinet lamps.
     if hasattr(runtime._tower_light_controller, "close"):
         try:
             runtime._tower_light_controller.close()
@@ -229,11 +241,6 @@ def _close_io_controller(runtime) -> None:
                 runtime._tower_light_controller.all_off()
         except Exception:
             pass
-        try:
-            runtime._io_controller.close()
-        except Exception:
-            pass
-    runtime._emit_io_status(False, runtime._io_status_detail or "IO closed")
 
 
 def _start_di_poller_if_available(runtime) -> None:

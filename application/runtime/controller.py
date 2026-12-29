@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Callable, Dict, Optional, Tuple
 
 from PySide6 import QtCore
 
-from common.camera_roles import CAMERA_ROLES, camera_index_for_role
+from common.camera_roles import CAMERA_ROLES, camera_index_for_role, camera_role_for_index
 from . import bindings
 from . import product_io
 from .motion import request_motion_stop, try_motion_trigger
@@ -716,6 +716,16 @@ class RuntimeController(QtCore.QObject):
         self._update_status("startup auto-connect success")
         return True
 
+    def prepare_product_switch(self) -> None:
+        """Stop the old order without tearing down the machine's safety monitor."""
+        from .hardware import _stop_inspection_lights
+
+        self.disconnect(silent=True, close_io=False)
+        if self._io_test is not None:
+            self._io_test.stop_and_wait()
+        if self._io_controller is not None and self._io_controller.is_open:
+            _stop_inspection_lights(self)
+
     def disconnect(self, *, silent: bool = False, close_io: bool = True) -> None:
         """断开所有相机并释放运行链路资源。"""
         product_io.disarm(self)
@@ -832,6 +842,23 @@ class RuntimeController(QtCore.QObject):
     def trigger_camera(self, cam_index: int) -> None:
         if self._product_io is not None or self._pure_io_selected():
             self.statusMessageChanged.emit("纯 I/O 运行期间不触发相机")
+            return
+        if self.io_profile == "axis":
+            from .execution import run_stationary_camera
+            panel = self._axis_panel
+            role = camera_role_for_index(cam_index)
+            if panel is None or not role or self._runner is None:
+                self.statusMessageChanged.emit("请先连接双轴 I/O 和运行相机")
+                return
+            # Match AxisPanel.accept's lock order. Do not enqueue behind a panel start.
+            with panel.lock:
+                if panel.active or panel.pending is not None or not panel._single_allowed():
+                    self.statusMessageChanged.emit("请确认双轴空闲、安全输入就绪且无 NG 锁定")
+                    return
+                self._submit_trigger_task(
+                    run_stationary_camera, self, role, panel, panel.reset_epoch,
+                    description=f"{role} 当前位置检测",
+                )
             return
         if self.io_profile != "legacy":
             self.statusMessageChanged.emit("请使用设备面板启动双轴检测")
@@ -1059,7 +1086,7 @@ class RuntimeController(QtCore.QObject):
         if self._io_controller is not None:
             mapping = self._io_controller.mapping
             if "ng_box" in mapping.di_names():
-                return f"DI{mapping.get_input('ng_box').channel}"
+                return " 或 ".join(f"DI{ch}" for ch in mapping.get_input("ng_box").channels)
             return ""
         return "DI1" if self.io_profile == "axis" else "DI2"
 

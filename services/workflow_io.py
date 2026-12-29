@@ -165,8 +165,9 @@ class Signals:
         names = io.do_names() if output else io.di_names()
         channel = io.get_output if output else io.get_input
         prefix = "DO" if output else "DI"
-        matches = {key for key in names if name == key or name in
-                   io.panel_labels.get(f"{prefix}{channel(key).channel}", {}).values()}
+        matches = {key for key in names if name == key or any(
+            name in io.panel_labels.get(f"{prefix}{index}", {}).values()
+            for index in channel(key).channels)}
         if output and _DO.fullmatch(name):
             matches.add(self._output_key(name))
         for lookup in (DEFAULT_NAMES, self.aliases):

@@ -565,6 +565,7 @@ class ProductRuntimeContext:
     session: "ProductSession"
     algo: "AlgorithmController"
     reuse_embedding_models: bool = False
+    persist_synced_items: bool = True
 
     def __post_init__(self) -> None:
         self._loc_method = "shape"
@@ -1230,7 +1231,7 @@ class ProductRuntimeContext:
         ]
         synced_items = remaining_items + synced_items
         self._recipe = self._recipes_by_role.get(DEFAULT_CAMERA_ROLE)
-        if [item.to_dict() for item in synced_items] != [item.to_dict() for item in items]:
+        if self.persist_synced_items and [item.to_dict() for item in synced_items] != [item.to_dict() for item in items]:
             save_inspection_items(synced_items, self.session.inspection_items_path)
         self._inspection_items = synced_items
 

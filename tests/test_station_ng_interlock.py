@@ -15,7 +15,10 @@ from PySide6 import QtWidgets
 
 from application.runtime.axis_panel import AxisPanel
 from application.runtime.controller import RuntimeController
+from devices.di_poller import DiPoller
+from devices.io_controller import IoController
 from devices.io_mapping import IoMapping
+from services.inspection_workflow import example
 from infrastructure.audit_store import RuntimeRecordStore
 from services.inspection_scheduler import InspectionScheduler
 from services.machine_io import inputs, mapping_path
@@ -107,6 +110,47 @@ os._exit(0)
         self.assertEqual(self.store.load_ng_interlock(), "locked")
         self.assertEqual(scheduler.permission_manager.storage_error, "disk full")
         self.assertTrue(scheduler.release_from_ng_box(time.time() + 2))
+
+    def test_legacy_yaml_accepts_each_box_contact_and_ignores_old_di2(self):
+        with patch("services.machine_io.load_profile", return_value="legacy"), patch(
+            "infrastructure.audit_store.default_audit_db_path", return_value=self.db
+        ):
+            ctrl = RuntimeController(SimpleNamespace(product_dir=self.db.parent), Mock(), Mock())
+        self.addCleanup(ctrl.shutdown_persistence)
+        self.addCleanup(ctrl.shutdown_trigger_worker)
+        (self.db.parent / "workflow.yaml").write_text(example(False), encoding="utf-8")
+        root = Path(__file__).resolve().parents[1]
+        mapping = IoMapping.from_json_file(root / "config/examples/io_mapping_ng_box_or.json")
+        board = Mock(is_open=True)
+        board.read_di_channel.return_value = False
+        board.read_di_word.return_value = 0
+        ctrl._io_controller = IoController(board, mapping)
+        ctrl._scheduler = InspectionScheduler(RunStateMachine(), ctrl._permission_manager)
+        ctrl._update_status = Mock()
+        ctrl._write_release_log = Mock()
+        with patch.object(DiPoller, "start", DiPoller._initialize_states):
+            ctrl._start_di_poller_if_available()
+        self.addCleanup(ctrl._stop_di_poller)
+        self.assertEqual(ctrl.ng_box_input, "DI7 或 DI8 或 DI9")
+        self.assertIn(ctrl.ng_box_input, ctrl.ng_box_prompt())
+
+        def poll(word):
+            board.read_di_word.return_value = word
+            now = time.perf_counter()
+            ctrl._di_poller._process_input("ng_box", now)
+            ctrl._di_poller._process_input("ng_box", now + .08)
+            self.app.processEvents()
+
+        for count, ch in enumerate((7, 8, 9), 1):
+            ctrl._scheduler.on_inspecting_started()
+            ctrl._scheduler.on_aggregating_started()
+            ctrl._scheduler.on_completed(final_ok=False)
+            poll(1 << 2)
+            self.assertTrue(ctrl._permission_manager.is_locked)
+            poll(1 << ch)
+            self.assertEqual(self.store.load_ng_interlock(), "released")
+            poll(0)
+            self.assertEqual(ctrl._write_release_log.call_count, count)
 
     def test_axis_ng_waits_for_new_di1_edge_then_requires_new_pedal_press(self):
         with patch("services.machine_io.load_profile", return_value="axis"), patch(

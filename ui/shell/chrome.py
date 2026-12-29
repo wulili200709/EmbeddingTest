@@ -12,6 +12,30 @@ from ui.tool_icons import tool_icon
 from .support import APP_NAME, APP_VERSION
 
 
+def show_io_diagnosis(window) -> None:
+    """Show the failed attempt without polling, reconnecting or issuing outputs."""
+    from common.runtime_camera_logging import runtime_camera_log_path
+    detail = window.lbl_status_io_text.toolTip()
+    box = QtWidgets.QMessageBox(window)
+    box.setWindowTitle("I/O 板卡启动诊断")
+    box.setTextFormat(QtCore.Qt.PlainText)
+    summary, _, technical = detail.partition("\n\n")
+    box.setText(summary)
+    box.setInformativeText(
+        "先复制诊断信息。设备停机且相机已断开时，可在「工具 → 采集与 I/O → 数字输入 / 输出调试」"
+        "中点「打开 IO 调试」重试。\n对比日志中 [IO-init] 的失败记录和之后的就绪记录。")
+    box.setDetailedText(technical or detail)
+    copy = box.addButton("复制诊断信息", QtWidgets.QMessageBox.ActionRole)
+    folder = box.addButton("打开日志目录", QtWidgets.QMessageBox.ActionRole)
+    box.addButton("关闭", QtWidgets.QMessageBox.RejectRole)
+    box.exec()
+    if box.clickedButton() == copy:
+        QtWidgets.QApplication.clipboard().setText(detail)
+    elif box.clickedButton() == folder:
+        window._open_in_explorer(str(runtime_camera_log_path().parent))
+    box.deleteLater()
+
+
 def build_menu_bar(window) -> None:
     window.menuBar().hide()
 
@@ -384,6 +408,7 @@ def build_status_bar(window) -> None:
     window.lbl_status_io_dot.setStyleSheet(f"color:#c74e39;{io_dot_style}")
     window.lbl_status_io_text = QtWidgets.QLabel(tr("status.io_uninitialized"))
     window.lbl_status_io_text.setStyleSheet(label_style)
+    window.lbl_status_io_text.linkActivated.connect(lambda _: show_io_diagnosis(window))
     window.lbl_status_path = QtWidgets.QLabel(tr("status.product_dir", path=window.session.product_dir))
     window.lbl_status_path.setStyleSheet(label_style)
     window.lbl_status_path.setMinimumWidth(80)

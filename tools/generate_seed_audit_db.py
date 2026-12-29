@@ -13,23 +13,6 @@ if str(PROJECT_ROOT) not in sys.path:
 from infrastructure.audit_store import AuditStore
 
 
-DEFAULT_ADMIN_USERS = (
-    "XD8XSA",
-    "OA45EM",
-    "D3BIPY",
-    "SP763V",
-    "VYZQXO",
-    "YQCXN7",
-    "DE7TPA",
-    "BJA3BS",
-    "X0OU72",
-    "TSBCTK",
-    "F3WMDT",
-    "GZD6UP",
-)
-DEFAULT_ADMIN_PASSWORD = "123456"
-
-
 def create_seed_database(output_path: Path) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     stale_temporary_path = output_path.with_name(f"{output_path.name}.tmp")
@@ -39,17 +22,7 @@ def create_seed_database(output_path: Path) -> None:
         output_path.unlink()
 
     store = AuditStore(output_path)
-    existing_users = {str(row.get("user_name", "")) for row in store.users()}
-    for user_name in DEFAULT_ADMIN_USERS:
-        if user_name in existing_users:
-            continue
-        store.create_user(
-            user_name,
-            DEFAULT_ADMIN_PASSWORD,
-            "admin",
-            enabled=True,
-            must_change_password=False,
-        )
+    store.sync_admin_license(PROJECT_ROOT / "config" / "admin_users.lic", seed=True)
 
     conn = store.connect()
     try:

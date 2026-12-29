@@ -560,6 +560,8 @@ class RuntimeModePage(QtWidgets.QWidget):
 
     def retranslate_ui(self) -> None:
         self.btn_simulate_foot.setText(tr("runtime.simulate_foot"))
+        self.btn_replay_samples.setText(tr("runtime.replay_samples"))
+        self.btn_replay_samples.setToolTip(tr("runtime.replay_tip"))
         self.btn_simulate_foot.setToolTip(tr("runtime.simulate_foot_tip"))
         for role in CAMERA_ROLES:
             getattr(self, f"btn_trigger_{role}").setText(tr(f"runtime.trigger_{role}"))
@@ -607,6 +609,7 @@ class RuntimeModePage(QtWidgets.QWidget):
 
         # ── 顶栏 ──
         header = QtWidgets.QFrame()
+        self._hardware_header = header
         header.setMinimumHeight(40)
         header.setMaximumHeight(52)
         header.setStyleSheet(
@@ -650,6 +653,12 @@ class RuntimeModePage(QtWidgets.QWidget):
         self.btn_simulate_foot.setToolTip(tr("runtime.simulate_foot_tip"))
         self.btn_simulate_foot.clicked.connect(self.triggerRequested.emit)
         header_layout.addWidget(self.btn_simulate_foot)
+        self.btn_replay_samples = QtWidgets.QPushButton(tr("runtime.replay_samples"))
+        self.btn_replay_samples.setStyleSheet(_trigger_btn_css)
+        self.btn_replay_samples.setToolTip(tr("runtime.replay_tip"))
+        self.btn_replay_samples.setAutoDefault(False)
+        self.btn_replay_samples.hide()
+        header_layout.addWidget(self.btn_replay_samples)
         camera_icon = tool_icon("camera_tool")
         for index, role in enumerate(CAMERA_ROLES, start=1):
             button = QtWidgets.QPushButton(camera_icon, tr(f"runtime.trigger_{role}"))
@@ -682,6 +691,7 @@ class RuntimeModePage(QtWidgets.QWidget):
         camera_layout.setSpacing(2)
 
         camera_toolbar = QtWidgets.QFrame()
+        self._camera_toolbar = camera_toolbar
         camera_toolbar.setFixedHeight(34)
         camera_toolbar.setStyleSheet("background:#333333;border-bottom:1px solid #444444;")
         camera_toolbar_layout = QtWidgets.QHBoxLayout(camera_toolbar)
@@ -970,6 +980,22 @@ class RuntimeModePage(QtWidgets.QWidget):
     # ------------------------------------------------------------------
     # 公开接口（保持与旧版完全一致的方法签名）
     # ------------------------------------------------------------------
+
+    def configure_replay(self, role: str) -> None:
+        """Prepare a dedicated, unconnected page for a single logical camera."""
+        self.set_trigger_permission(False)
+        self.set_configured_camera_roles([role])
+        self.set_active_camera_roles([role])
+        self._hardware_header.hide()
+        self._camera_toolbar.hide()
+        for label in (self.lbl_footer_state, self.lbl_footer_connection, self.lbl_ng_box_signal,
+                      self.lbl_footer_permission, self.lbl_footer_record):
+            label.hide()
+
+    def set_replay_counts(self, ok: int, ng: int) -> None:
+        # Re-inspecting a previously visited entry replaces its verdict.
+        self._ok_count_total, self._ng_count_total = ok, ng
+        self._refresh_count_labels()
 
     def set_camera_layout_settings(self, settings: dict[str, object]) -> None:
         self._camera_layout_id = self._normalize_camera_layout_id(
@@ -1329,6 +1355,7 @@ class RuntimeModePage(QtWidgets.QWidget):
         if self._axis_notice != notice:
             self._axis_notice = notice
             self._refresh_run_indicator()
+            self._refresh_trigger_buttons()
             self.set_permission_status(self._last_permission_status)
             for label, color in ((self.lbl_ok_count, _OK_GREEN), (self.lbl_ng_count, _NG_RED)):
                 label.setStyleSheet(f"color:{_TEXT_DIM if notice else color};font-size:18px;font-weight:bold;")
@@ -2037,6 +2064,8 @@ class RuntimeModePage(QtWidgets.QWidget):
 
     def _refresh_trigger_buttons(self) -> None:
         required_roles = set(self._configured_role_set)
+        self.btn_replay_samples.setEnabled(self._run_permitted and not self._busy and not self._axis_notice
+                                           and self._last_runtime_state not in {"LockedByNg", "CompletedNg"})
         can_trigger = self._run_permitted and not self._busy and self._last_runtime_state not in {
             "LockedByNg", "CompletedNg", "Unavailable",
         }
@@ -2046,10 +2075,10 @@ class RuntimeModePage(QtWidgets.QWidget):
             and required_roles.issubset(self._active_role_set)
             and all(self._has_enabled_items(role) for role in required_roles)
         )
-        if getattr(self, "axis_panel_mode", False):
+        axis = getattr(self, "axis_panel_mode", False)
+        if axis:
             allow_full_trigger = False
-            required_roles = set()
-            can_trigger = False
+            can_trigger = can_trigger and not self._axis_notice
         self.btn_simulate_foot.setEnabled(allow_full_trigger)
         self.btn_trigger.setEnabled(allow_full_trigger)
         for role in CAMERA_ROLES:
@@ -2057,6 +2086,7 @@ class RuntimeModePage(QtWidgets.QWidget):
             if button is None:
                 continue
             button.setVisible(role in required_roles)
+            button.setToolTip(tr("runtime.axis_camera_tip") if axis else "")
             button.setEnabled(
                 can_trigger
                 and (role in self._configured_role_set)

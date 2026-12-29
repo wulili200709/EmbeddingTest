@@ -182,6 +182,71 @@ class AutomaticMotionTests(unittest.TestCase):
             self.addCleanup(patcher.stop)
         return panel
 
+    def prepare_camera_debug(self):
+        from services.camera import HikCameraSettings
+        panel = self.prepare_single_cycle()
+        r = self.runtime
+        r._panel_cycle = r._product_io = None
+        r._runner = Mock()
+        r._pure_io_selected = lambda: False
+        r._runtime_context = SimpleNamespace(inspection_items=[])
+        r._frame_grab_service.roles.return_value = ["cam1"]
+        r._frame_grab_service.get_device.return_value.settings = HikCameraSettings(exposure_time_us=9000)
+        r._build_pending_runtime_result = lambda **kw: SimpleNamespace(
+            task_id="debug", product_name="test", recipe_name="")
+        for name in ("_sync_camera_settings_store_path", "previewCycleStarted", "previewUpdated",
+                     "triggerResultReady", "statusMessageChanged", "_write_runtime_record", "_update_status"):
+            setattr(r, name, Mock())
+        plan = patch("application.runtime.manual_preview.runtime_capture_plan", return_value=self.plan)
+        plan.start()
+        self.addCleanup(plan.stop)
+        self.poll_word(self.ready_word)
+        return panel
+
+    def test_axis_debug_inspects_one_shared_camera_without_motion_or_part_record(self):
+        self.prepare_camera_debug()
+        r = self.runtime
+        RuntimeController.trigger_camera(r, 3)
+        run, *args = r._submit_trigger_task.call_args.args
+        run(*args)
+        self.assertEqual(r._last_runtime_result.final_result, "DEBUG")
+        self.assertEqual(r._last_runtime_result.camera_result_map(), {"cam3": "OK"})
+        r._frame_grab_service.capture_once.assert_called_once_with("cam1", timeout_ms=1000)
+        r._inspect_frame.assert_called_once_with("cam3", (), physical_role="cam1")
+        self.assertEqual([c.args for c in r._io_controller.set_camera_light.call_args_list],
+                         [(1, True), (1, False)])
+        self.assertEqual(r._frame_grab_service.get_device.return_value.apply_settings.call_count, 2)
+        self.assertFalse(self.drives)
+        self.assertFalse(r._tower_light_controller.mock_calls)
+        r._write_runtime_record.assert_not_called()
+        r._scheduler.on_completed.assert_not_called()
+
+    def test_axis_debug_rechecks_safety_and_cleans_up_light_on_failure(self):
+        panel = self.prepare_camera_debug()
+        r = self.runtime
+        panel.active = True
+        RuntimeController.trigger_camera(r, 1)
+        panel.active = False
+        r._permission_manager = SimpleNamespace(is_locked=True)
+        RuntimeController.trigger_camera(r, 1)
+        r._submit_trigger_task.assert_not_called()
+        r._permission_manager.is_locked = False
+        RuntimeController.trigger_camera(r, 1)
+        run, *args = r._submit_trigger_task.call_args.args
+        self.poll_word(self.ready_word & ~(1 << 6))
+        self.poll_word(self.ready_word)
+        run(*args)
+        r._io_controller.set_camera_light.assert_not_called()
+        r._frame_grab_service.capture_once.assert_not_called()
+        RuntimeController.trigger_camera(r, 1)
+        run, *args = r._submit_trigger_task.call_args.args
+        r._frame_grab_service.capture_once.side_effect = TimeoutError("camera timeout")
+        run(*args)
+        self.assertIn("camera timeout", r.statusMessageChanged.emit.call_args.args[0])
+        r._io_controller.set_camera_light.assert_called_with(1, False)
+        self.assertFalse(self.drives)
+        r._inspect_frame.assert_not_called()
+
     def single_request(self, button):
         panel = self.runtime._axis_panel
         for bit in (0, 0, button, button):
@@ -595,6 +660,86 @@ class AutomaticMotionTests(unittest.TestCase):
                             self.events.index(("target", 0, (i + 1) * 100)))
         self.assertEqual(self.events[-4:], [("brake", 0, False), ("brake", 1, False), ("close", 0), ("close", 1)])
         self.assertFalse(self.motion.drives)
+
+    def _signal_second_move(self):
+        second_move = threading.Event()
+        drive_class = self.motion.drive_factory
+        opcode = drive_class.opcode
+        def signal(drive, code):
+            opcode(drive, code)
+            if code == 0x67 and drive.index == 1 and drive.fp_count == 2:
+                second_move.set()
+        drive_class.opcode = signal
+        return second_move
+
+    def test_next_move_overlaps_previous_inspection_but_next_photo_waits(self):
+        self.configure()
+        second_move = self._signal_second_move()
+        first_done = threading.Event()
+        def inspect(role, frame, **kwargs):
+            if role == "cam1":
+                self.assertTrue(second_move.wait(2), "still waiting for inspection before moving")
+                self.assertEqual(frame, (100, -100))
+                first_done.set()
+                return CameraInspectionOutcome(role, "NG")
+            self.assertEqual(frame, (200, -200))
+            return self.inspect(role, frame, **kwargs)
+        def capture(role, **kwargs):
+            if second_move.is_set():
+                self.assertTrue(first_done.is_set())
+            return self.capture(role, **kwargs)
+        self.runtime._inspect_frame.side_effect = inspect
+        self.runtime._frame_grab_service.capture_once.side_effect = capture
+        result = self.run_cycle(self.roles[:2])
+        self.assertEqual((result.final_result, result.error_message), ("NG", ""))
+        self.assertEqual([(k, v.result) for k, v in result.camera_outcomes.items()],
+                         [("cam1", "NG"), ("cam2", "OK")])
+
+    def test_worker_fault_during_move_aborts_without_second_photo_or_park(self):
+        self.configure()
+        self.store.save_park_point([450, -550], True)
+        self.store.enable_park(True, True)
+        second_move = self._signal_second_move()
+        def inspect(*args, **kwargs):
+            self.assertTrue(second_move.wait(2))
+            raise RuntimeError("inference session failed")
+        self.runtime._inspect_frame.side_effect = inspect
+        result = self.run_cycle()
+        self.assertEqual(result.final_result, "NG")
+        self.assertIn("inference session failed", result.error_message)
+        self.assertTrue(self.motion.cancel.is_set())
+        self.assertEqual([d.fp_count for d in self.drives], [2, 2])
+        self.runtime._frame_grab_service.capture_once.assert_called_once()
+        self.assertFalse(self.motion.drives)
+        self.assertTrue(all(("brake", i, False) in self.events for i in range(2)))
+        self.runtime._scheduler.on_completed.assert_not_called()
+
+    def test_motion_error_brakes_before_waiting_for_worker_and_drains_before_return(self):
+        self.configure()
+        closed = threading.Event()
+        worker_done = threading.Event()
+        drive_class = self.motion.drive_factory
+        original_close = drive_class.close
+        def close(drive):
+            original_close(drive)
+            if drive.index == 1:
+                closed.set()
+        drive_class.close = close
+        def capture(role, **kwargs):
+            frame = self.capture(role, **kwargs)
+            self.drives[0].lose_fp_reply = True
+            return frame
+        def inspect(role, frame, **kwargs):
+            self.assertTrue(closed.wait(2), "cleanup waited for inspection before stopping")
+            worker_done.set()
+            return self.inspect(role, frame, **kwargs)
+        self.runtime._frame_grab_service.capture_once.side_effect = capture
+        self.runtime._inspect_frame.side_effect = inspect
+        result = self.run_cycle()
+        self.assertIn("FP响应丢失", result.error_message)
+        self.assertTrue(worker_done.is_set())
+        self.assertEqual(list(result.camera_outcomes), ["cam1"])
+        self.assertEqual([d.fp_count for d in self.drives], [2, 1])
 
     def test_product_yaml_moves_and_captures_in_reverse_order_on_shared_camera(self):
         from application.runtime.workflow import resolve_workflow

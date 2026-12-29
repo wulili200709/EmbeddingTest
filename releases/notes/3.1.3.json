@@ -1,0 +1,41 @@
+{
+  "version": "3.1.3",
+  "date": "2026-12-25",
+  "changes": [
+    {
+      "id": "order-switch-retain-machine-io",
+      "time": "2026-12-25 16:41:40",
+      "type": "修复",
+      "summary": "新建或切换订单时保留 I/O 连接",
+      "details": "停止原订单检测并取消待触发请求，保留已连接的 I/O 板和双轴安全监控，状态栏区分主动断开和初始化失败。"
+    },
+    {
+      "id": "overlap-channel-inspection-with-positioning",
+      "time": "2026-12-29 12:36:47",
+      "type": "优化",
+      "summary": "双轴移动及多光源采集与前一张图像检测并行",
+      "details": "双轴在检测上一张图时可移动至下一点，拍照前等待上一点结果，保留自定义拍后动作顺序和回避让点前的完整性检查；多光源通道可同时采集下一张图。"
+    },
+    {
+      "id": "hide-runtime-sample-replay-button",
+      "time": "2026-12-29 13:13:39",
+      "type": "优化",
+      "summary": "隐藏运行页测试样本回放按钮",
+      "details": "普通工位和双轴工位的运行页均隐藏“测试样本回放”按钮，保留已有测试样本和回放功能。"
+    },
+    {
+      "id": "main-launch-with-current-user",
+      "time": "2026-12-29 13:16:35",
+      "type": "优化",
+      "summary": "启动时沿用当前 Windows 用户权限",
+      "details": "主程序启动时不再请求管理员提权或重启进程，保留单实例检查和软件内的账号权限管理。"
+    },
+    {
+      "id": "axis-stationary-channel-trigger",
+      "time": "2026-12-29 13:20:06",
+      "type": "优化",
+      "summary": "按启用通道显示运行页相机触发按钮",
+      "details": "双轴工位空闲且安全输入就绪时，可在当前位置单独拍照检测指定通道，保持双轴不动，调试结果不计入整件产量。"
+    }
+  ]
+}

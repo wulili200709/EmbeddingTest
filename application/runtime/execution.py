@@ -6,9 +6,11 @@ import os
 import re
 import shutil
 import time
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from threading import Event
 
 from domain import aggregate_runtime_outcome, recipe_name_from_path
 from common.localization_methods import SHAPE_METHODS, SUPPORTED_LOC_METHODS, is_template_match_miss
@@ -665,6 +667,154 @@ def _apply_capture_channel_camera_settings(runtime, channel: dict) -> str:
     return "configured"
 
 
+def run_stationary_camera(runtime, role, panel, epoch):
+    """Inspect one logical channel at rest, outside the production scheduler."""
+    from .manual_preview import ManualPreview
+    from services.inspection_runtime import CameraInspectionOutcome
+
+    def check():
+        panel.check_camera_debug(epoch)
+
+    label = f"单路调试 {role.upper()}"
+    try:
+        check()
+        runtime._sync_camera_settings_store_path()
+        runtime._reload_runtime_context()
+        preview = ManualPreview(runtime)
+        channel = preview.plan.channel_for_role(role)
+        if not channel or role not in runtime._required_roles():
+            raise RuntimeError("当前产品未启用该通道")
+        ok, reason = _precheck_for_capture_channels(runtime, [channel.to_mapping()])
+        if not ok:
+            raise RuntimeError(reason)
+        check()
+        pending = runtime._build_pending_runtime_result(status="PENDING")
+        runtime._last_runtime_result = pending
+        runtime._last_preview_frames = {}
+        runtime._last_item_results_by_camera = {}
+        runtime._last_capture_paths = {}
+        runtime.previewCycleStarted.emit(role, pending.task_id)
+        runtime.triggerResultReady.emit("INSPECTING", label)
+        runtime._update_status(f"{label}，当前位置拍照，不移动双轴")
+        started = time.perf_counter()
+        try:
+            check()
+            preview.turn_on(channel)
+            while (remaining := preview.stable_at - time.monotonic()) > 0:
+                runtime._axis_stop_requested.wait(min(remaining, 0.02))
+                check()
+            check()
+            frame = preview.grab(channel)
+        finally:
+            preview.release()
+        captured = time.perf_counter()
+        check()
+        try:
+            result = runtime._inspect_frame(role, frame, physical_role=channel.physical_role)
+        except RuntimeError as exc:
+            if not is_template_match_miss(exc):
+                raise
+            result = CameraInspectionOutcome(role=role, result="NG", message=str(exc))
+        check()
+        # Display only the requested channel. Never submit a part verdict,
+        # consume an NG release, switch tower lamps or write a production record.
+        runtime._last_runtime_result = aggregate_runtime_outcome(
+            product_name=pending.product_name, recipe_name=pending.recipe_name,
+            items=runtime._runtime_context.inspection_items, active_roles=[role],
+            camera_outcomes={role: replace(result, capture_ms=(captured - started) * 1000)},
+            final_result="DEBUG", duration_ms=round((time.perf_counter() - started) * 1000),
+            item_results_by_camera=runtime._last_item_results_by_camera,
+        )
+        detail = f"{label} · {result.result}  {result.message}".strip()
+        runtime.triggerResultReady.emit(f"{label} · {result.result}", detail)
+        runtime._update_status(detail)
+        runtime.previewUpdated.emit(role, runtime._last_preview_frames.get(role, ""))
+        runtime.logAppended.emit(f"[双轴] {detail}")
+    except Exception as exc:
+        detail = f"{label}未完成，{exc}"
+        runtime.logAppended.emit(f"[双轴] {detail}")
+        runtime.triggerResultReady.emit("ERROR", detail)
+        runtime.statusMessageChanged.emit(detail)
+
+
+class _ChannelInspections:
+    """One frame in flight per trigger. Only the trigger thread owns outputs and axes."""
+
+    def __init__(self, runtime, motion, sequence):
+        self.runtime = runtime
+        self.motion = motion
+        self.sequence = sequence
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="channel-inspect")
+        self.pending = None
+        self.outcomes = {}
+
+    def _inspect(self, role, physical, frame, capture_ms, accepted):
+        accepted.set()
+        from services.inspection_runtime import CameraInspectionOutcome
+
+        started = time.perf_counter()
+        try:
+            try:
+                result = self.runtime._inspect_frame(role, frame, physical_role=physical)
+            except RuntimeError as exc:
+                # Only a visual miss is a recoverable point NG on a positioned job.
+                if self.motion is None or not is_template_match_miss(exc):
+                    raise
+                result = CameraInspectionOutcome(
+                    role=role, result="NG", message=f"{role} 模板匹配失败（{exc}）",
+                )
+                self.runtime.logAppended.emit(f"[双轴] {result.message}，当前点判 NG")
+            outcome = replace(result, capture_ms=float(capture_ms))
+        except Exception as exc:
+            if self.motion is not None:
+                # Wake ManualMotion.move's cancellable wait. Never issue drive commands here.
+                self.motion.motion.cancel.set()
+                raise
+            if self.sequence:
+                raise
+            outcome = CameraInspectionOutcome(
+                role=role, result="NG", message=f"{role} {exc}", capture_ms=float(capture_ms),
+            )
+        return outcome, (time.perf_counter() - started) * 1000
+
+    def submit(self, role, physical, frame, capture_ms):
+        # HikFrame.data is an owned bytes copy, independent of the next SDK buffer.
+        self.collect()
+        accepted = Event()
+        future = self.pool.submit(self._inspect, role, physical, frame, capture_ms, accepted)
+        self.pending = (role, physical, future)
+        # Hand off the frame before permitting the next axis command. Don't
+        # wait for inference, but propagate any already known startup failure.
+        if self.motion is not None:
+            while not accepted.wait(0.05) and not future.done():
+                self.motion.check()
+            if future.done():
+                self.collect()
+
+    def collect(self, *, cleanup=False):
+        if self.pending is None:
+            return
+        role, physical, future = self.pending
+        started = time.perf_counter()
+        if not cleanup and (self.motion is not None or self.sequence):
+            while not wait([future], timeout=0.05).done:
+                if self.sequence:
+                    self.sequence.check()
+                else:
+                    self.motion.check()
+        self.pending = None
+        outcome, inspect_ms = future.result()
+        waited_ms = (time.perf_counter() - started) * 1000
+        self.outcomes[role] = outcome
+        try:
+            self.runtime.logAppended.emit(
+                f"[runtime] single-multi-light {role} captured by {physical}, result={outcome.result} "
+                f"inspect_ms={inspect_ms:.1f} wait_result_ms={waited_ms:.1f}"
+            )
+        except Exception:
+            pass
+
+
 def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cycle=None, channels_override=None,
                                     workflow=None, sequence=None):
     from . import controller as runtime_controller_module
@@ -691,7 +841,8 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
         )
 
     started_at = time.perf_counter()
-    camera_outcomes = {}
+    inspections = _ChannelInspections(runtime, motion_cycle, sequence)
+    camera_outcomes = inspections.outcomes
     verified_for_park = False
     try:
         if motion_cycle is not None and not panel_owned:
@@ -723,11 +874,18 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
             virtual_index = camera_index_for_role(virtual_role, default=light_index)
 
             if motion_cycle is not None:
+                move_start = time.perf_counter()
                 motion_cycle.move_to(virtual_role)
+                move_ms = (time.perf_counter() - move_start) * 1000
+                # At most one move may overlap inspection. Resolve the previous
+                # frame before any positioned I/O or trigger at the new point.
+                inspections.collect()
                 if sequence:
                     motion_cycle.check_stationary()
                     sequence.run(sequence.program.positioned)
             elif sequence:
+                if sequence.program.gaps[position]:
+                    inspections.collect()
                 sequence.run(sequence.program.gaps[position])
 
             capture_t0 = time.perf_counter()
@@ -782,10 +940,12 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                 if motion_cycle is not None:
                     motion_cycle.check_stationary()
                     motion_cycle.report("inspecting")
-                if physical_role in shared:
+                if physical_role in shared or motion_cycle is not None:
                     try:
+                        move_detail = f"move_ms={move_ms:.1f} " if motion_cycle is not None else ""
                         runtime.logAppended.emit(
                             f"[capture-stage] logical={virtual_role} physical={physical_role} "
+                            f"{move_detail}"
                             f"frame={getattr(frame, 'frame_num', '-')} setup={setup} "
                             f"setup_ms={(configured_at - capture_t0) * 1000:.1f} "
                             f"light_on_ms={(light_on_at - configured_at) * 1000:.1f} "
@@ -797,40 +957,22 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                         )
                     except Exception:
                         pass
-                # Only a miss during visual inspection belongs to this point. Keep
-                # acquisition, I/O, motion and the post-inspection position check outside.
-                try:
-                    outcome = runtime._inspect_frame(
-                        virtual_role,
-                        frame,
-                        physical_role=physical_role,
-                    )
-                except RuntimeError as exc:
-                    if motion_cycle is None or not is_template_match_miss(exc):
-                        raise
-                    outcome = runtime_controller_module.CameraInspectionOutcome(
-                        role=virtual_role, result="NG", message=f"{virtual_role} 模板匹配失败（{exc}）",
-                    )
-                    runtime.logAppended.emit(f"[双轴] {outcome.message}，当前点判 NG")
-                camera_outcomes[virtual_role] = replace(outcome, capture_ms=float(capture_ms))
+                inspections.submit(virtual_role, physical_role, frame, capture_ms)
                 if motion_cycle is not None:
+                    # Explicit post-capture actions retain their original ordering.
+                    if position == len(channels) - 1 or (sequence and sequence.program.captured):
+                        inspections.collect()
                     motion_cycle.check_stationary()
                     if position == len(channels) - 1 and motion_cycle.park_target is not None:
                         verified_for_park = (
                             set(camera_outcomes) == set(motion_cycle.points)
                             and all(o.result in ("OK", "NG") for o in camera_outcomes.values())
                         )
-                try:
-                    runtime.logAppended.emit(
-                        f"[runtime] single-multi-light {virtual_role} "
-                        f"captured by {physical_role}, result={outcome.result}"
-                    )
-                except Exception:
-                    pass
             except Exception as channel_exc:
                 if motion_cycle is not None or sequence:
                     raise
                 capture_ms = (time.perf_counter() - capture_t0) * 1000.0
+                inspections.collect()
                 camera_outcomes[virtual_role] = runtime_controller_module.CameraInspectionOutcome(
                     role=virtual_role,
                     result="NG",
@@ -848,6 +990,7 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
 
             if sequence and motion_cycle is not None:
                 sequence.run(sequence.program.captured)
+        inspections.collect()
         if motion_cycle is not None:
             if sequence:
                 sequence.run(sequence.program.gaps[1])
@@ -899,6 +1042,12 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
                 motion_cycle.finish()
             except Exception as cleanup_exc:
                 exc = RuntimeError(f"{exc}；停止/抱闸失败：{cleanup_exc}")
+        # Stop/brake before joining a busy algorithm. Drain before publishing or
+        # reusing the runtime's frame and result dictionaries for another part.
+        try:
+            inspections.collect(cleanup=True)
+        except Exception as inspect_exc:
+            exc = RuntimeError(f"{exc}；后台检测失败：{inspect_exc}")
         if safety_loss:
             exc = RuntimeError(f"回位中断 · {safety_loss}，{exc}，请核对双轴状态")
             # The product interlock and the machine fault have different resets.
@@ -921,6 +1070,8 @@ def _run_single_multi_light_trigger(runtime, requested_roles=None, *, motion_cyc
             duration_ms=duration_ms,
             error_message=str(exc),
         )
+    finally:
+        inspections.pool.shutdown(wait=True)
 
 
 def _precheck_for_roles(runtime, roles) -> tuple[bool, str]:

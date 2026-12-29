@@ -4,7 +4,7 @@ from pathlib import Path
 
 from common.app_paths import writable_embedding_test_root
 from common.safe_io import atomic_write_json
-from devices.io_mapping import IoMapping, business_to_level, level_to_business, parse_mapping_json
+from devices.io_mapping import IoMapping, business_to_level, parse_mapping_json
 
 
 def profile_path():
@@ -73,7 +73,7 @@ def inputs(io):
     result = {}
     for name in io.mapping.di_names():
         cfg = io.mapping.get_input(name)
-        result[name] = level_to_business(word & (1 << cfg.channel), cfg.active_high)
+        result[name] = cfg.active_from_word(word)
     return result
 
 

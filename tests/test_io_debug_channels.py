@@ -56,6 +56,14 @@ class DebugChannelsTests(unittest.TestCase):
         self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
         self.assertEqual(scroll.verticalScrollBar().maximum(), 0)
 
+    def test_or_box_inputs_display_each_physical_level(self):
+        mapping = IoMapping.from_dict({"di": {"ng_box": {"channel": [7, 8, 9], "logic": "OR"}}})
+        flow._render_channels(self.o, mapping, 1 << 8, 0)
+        for ch in (7, 8, 9):
+            hint = self.o._debug_di_hints[ch]
+            self.assertIn("ng_box", hint.toolTip())
+            self.assertIn("HIGH" if ch == 8 else "LOW", hint.text())
+
     def test_live_raw_polarity_labels_and_read_only(self):
         o = self.o
         flow._update_debug_io_panels(o, 0x8002, 0x8020)

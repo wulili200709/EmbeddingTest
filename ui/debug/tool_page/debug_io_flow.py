@@ -60,7 +60,7 @@ def finish_lamp_test(owner, *, refresh=False):
 def _debug_io_channel_maps(mapping):
     if mapping is None:
         return {}, {}
-    return ({cfg.channel: (cfg.name, cfg) for cfg in (mapping.get_input(n) for n in mapping.di_names())},
+    return ({cfg.channel: (cfg.name, cfg) for cfg in mapping.physical_inputs()},
             {cfg.channel: (cfg.name, cfg) for cfg in (mapping.get_output(n) for n in mapping.do_names())})
 
 

@@ -1,0 +1,75 @@
+"""Strings used by the offline issuer, independent of the inspection PC's settings."""
+
+TEXT = {
+    "title": ("管理员授权", "Admin access"),
+    "backup": ("备份密钥", "Back up key"),
+    "restore": ("恢复密钥", "Restore key"),
+    "search": ("搜索工号", "Search employee IDs"),
+    "counts": ("已签发 {count}   ·   待新增 {pending}", "Issued {count}   ·   Pending {pending}"),
+    "id": ("工号", "Employee ID"),
+    "status": ("状态", "Status"),
+    "issued": ("已签发", "Issued"),
+    "pending": ("待新增", "Pending"),
+    "initial": ("初始密码", "Initial password"),
+    "remove": ("撤销新增", "Remove pending"),
+    "add_title": ("新增管理员", "Add admins"),
+    "hint": ("每行一个 6 位工号", "One 6-character employee ID per line"),
+    "import": ("导入 Excel / CSV", "Import Excel / CSV"),
+    "add": ("加入名单", "Add to list"),
+    "sign": ("生成授权文件", "Create license"),
+    "deploy": ("在现场替换以下文件后，重启程序。", "Replace this file on the station and restart LC System."),
+    "last": ("上次签发  {time}", "Last issued  {time}"),
+    "ready": ("可以签发", "Ready to issue"),
+    "locked": ("请切换到签发人的 Windows 账户，或恢复密钥。", "Use the issuer’s Windows account or restore the key."),
+    "busy": ("工具已打开或目录不可写。", "The tool is already open or the folder is read-only."),
+    "removed": ("已撤销 {name}", "Removed {name} from pending IDs."),
+    "added": ("新增 {count} 人，跳过 {skipped} 人", "Added {count} · Skipped {skipped}"),
+    "unchanged": ("工号已在名单中。", "These IDs are already on the list."),
+    "empty": ("请先输入工号。", "Enter an employee ID first."),
+    "bad_id": ("请检查工号「{name}」，需 6 位字母或数字。", "Check “{name}”. Use 6 letters or digits."),
+    "limit": ("名单最多 {count} 人。", "Limit of {count} IDs per list."),
+    "too_large": ("文件过大，请只保留工号列。", "File too large. Keep only the ID column."),
+    "single_column": ("请将工号单独放在第一列。", "Put employee IDs in column A only."),
+    "extra_column": ("第 {row} 行有多列数据，请只保留工号。", "Row {row} has extra columns. Keep only the ID."),
+    "import_title": ("选择工号名单", "Select employee IDs"),
+    "read_failed": ("读取失败，请检查 Excel 或 CSV 文件。", "Could not read the Excel or CSV file."),
+    "unfinished": ("请先加入名单或清空输入框。", "Add the entered IDs or clear the input first."),
+    "license_filter": ("授权文件", "License file"),
+    "filename": ("文件名请用 admin_users.lic。", "Use the filename admin_users.lic."),
+    "signing": ("正在签发…", "Creating license…"),
+    "sign_failed": ("签发失败，请检查密钥和保存位置。", "Could not create the license. Check the key and destination."),
+    "saved": ("已签发 {count} 人   ·   {path}", "Issued for {count} admins   ·   {path}"),
+    "password_hint": ("已改密的账号请用个人密码。", "If changed, use the personal password."),
+    "hold": ("按住查看", "Hold to show"),
+    "copy": ("复制", "Copy"),
+    "copied": ("已复制", "Copied"),
+    "close": ("关闭", "Close"),
+    "backup_filter": ("加密备份", "Encrypted backup"),
+    "passphrase": ("备份口令（至少 12 个字符）", "Passphrase (at least 12 characters)"),
+    "set_pass": ("设置口令", "Set passphrase"),
+    "repeat_pass": ("确认口令", "Confirm passphrase"),
+    "enter_pass": ("输入口令", "Enter passphrase"),
+    "mismatch": ("两次口令不一致。", "Passphrases do not match."),
+    "short_pass": ("口令至少 12 个字符。", "Use at least 12 characters."),
+    "backup_type": ("请保存为 .lckey 文件。", "Save as a .lckey file."),
+    "backed_up": ("密钥和名单已备份，请单独保管口令。", "Key and list backed up. Store the passphrase separately."),
+    "backup_failed": ("备份失败，请检查保存位置。", "Backup failed. Check the destination."),
+    "restored": ("密钥和名单已恢复。", "Key and list restored."),
+    "exists": ("本机已有密钥，无法覆盖。", "A key already exists on this PC."),
+    "restore_failed": ("无法恢复，请检查备份和口令。", "Restore failed. Check the backup and passphrase."),
+    "key_error": ("请检查签发密钥。", "Check the signing key."),
+    "discard": ("放弃未签发的工号并关闭？", "Discard pending IDs and close?"),
+    "quit": ("放弃并关闭", "Discard and close"),
+    "cancel": ("取消", "Cancel"),
+    "ok": ("确定", "OK"),
+}
+
+
+def translate(language, key, **values):
+    return TEXT[key][int(language == "en")].format(**values)
+
+
+class IssuerError(ValueError):
+    def __init__(self, key, **values):
+        super().__init__(translate("zh", key, **values))
+        self.key, self.values = key, values

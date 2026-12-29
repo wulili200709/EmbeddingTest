@@ -49,8 +49,17 @@ class NkioBoard:
                 raise FileNotFoundError(self.config_file)
             ret = self.raw.library_init(self.config_file)
             raise_for_code(ret, "NKDIO_LibraryInit", detail=str(self.config_file))
+            # The SDK already owns the board. Release that session even if
+            # its first read fails, before a caller can try opening it again.
+            try:
+                self._do_word_cache = self._safe_read_do_word()
+            except Exception as exc:
+                try:
+                    self.raw.library_deinit()
+                except Exception as cleanup_error:
+                    exc.add_note(f"NKDIO_LibraryDeinit failed: {cleanup_error}")
+                raise
             self._opened = True
-            self._do_word_cache = self._safe_read_do_word()
 
     def close(self) -> None:
         with self._lock:

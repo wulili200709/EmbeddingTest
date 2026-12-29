@@ -1,0 +1,193 @@
+{
+  "schema_version": 1,
+  "record_id": "20261220T040222237766Z_full",
+  "status": "built",
+  "product_name": "LC System",
+  "version": "3.1.2",
+  "windows_version": [
+    3,
+    1,
+    2,
+    0
+  ],
+  "build_id": "20261220T040222237766Z",
+  "built_at_utc": "2026-12-20T04:02:22+00:00",
+  "python_version": "3.12.6",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "source": {
+    "commit": "4cea39556d0d4ddde00a0c6a41676728bd1a430b",
+    "branch": "backup/embeddingtest-local",
+    "dirty": true,
+    "working_tree_changes": [
+      "M LC_System.spec",
+      " M VERSION",
+      " M application/runtime/axis_panel.py",
+      " M application/runtime/hardware.py",
+      " M devices/nkio_board.py",
+      " M docs/YAML检测流程试用说明.md",
+      " M infrastructure/audit_store.py",
+      " M releases/VERSION_HISTORY.txt",
+      " M releases/history.json",
+      " M releases/notes/3.1.0.json",
+      " M requirements.txt",
+      " M services/inspection_workflow.py",
+      " M tools/generate_seed_audit_db.py",
+      " M ui/i18n.py",
+      " M ui/shell/audit_dialogs.py",
+      " M ui/shell/chrome.py",
+      " M ui/shell/main_window.py",
+      " M ui/workflow_dialog.py",
+      "?? application/runtime/io_startup.py",
+      "?? common/admin_trust.py",
+      "?? config/admin_users.lic",
+      "?? config/defaults/conveyor_control.json",
+      "?? config/defaults/io_mapping_conveyor.json",
+      "?? config/defaults/workflows/conveyor.yaml",
+      "?? docs/16I16O板卡启动排查.md",
+      "?? docs/examples/皮带线新增确认点.yaml",
+      "?? docs/images/workflow-conveyor.png",
+      "?? docs/管理员名单授权.md",
+      "?? domain/conveyor_components.py",
+      "?? domain/conveyor_line.py",
+      "?? infrastructure/admin_license.py",
+      "?? releases/builds/3.1.1/",
+      "?? releases/builds/3.1.2/",
+      "?? releases/notes/3.1.1.json",
+      "?? releases/notes/3.1.2.json",
+      "?? run_conveyor_demo.bat",
+      "?? services/conveyor_rehearsal.py",
+      "?? services/conveyor_workflow.py",
+      "?? tests/test_admin_issuer.py",
+      "?? tests/test_admin_license.py",
+      "?? tests/test_conveyor_line.py",
+      "?? tests/test_conveyor_workflow.py",
+      "?? tests/test_io_startup.py",
+      "?? tools/admin_issuer.py",
+      "?? tools/build_admin_issuer.ps1",
+      "?? tools/roster_issuer.py",
+      "?? tools/roster_vault.py",
+      "?? ui/conveyor_preview.py"
+    ],
+    "source_sha256": "af79fe979d29ac831e2757f52c9386c40147507ffda5627356b3793382100279",
+    "recent_commits": [
+      {
+        "commit": "4cea39556d0d4ddde00a0c6a41676728bd1a430b",
+        "date": "2026-12-20T09:08:29+08:00",
+        "subject": "update"
+      },
+      {
+        "commit": "45d6ecbdd7935bb7d972e00589a756b3f31da7e5",
+        "date": "2026-12-15T22:39:51+08:00",
+        "subject": "backup two axis"
+      },
+      {
+        "commit": "d84c1570f484a8f7f5a8490aab54acbaad9d0133",
+        "date": "2026-12-07T16:41:26+08:00",
+        "subject": "update no ng box io"
+      },
+      {
+        "commit": "8ddadef6d4f1befff636f8abc95834bf87473950",
+        "date": "2026-11-27T15:00:08+08:00",
+        "subject": "upgrade to V3.0.8"
+      },
+      {
+        "commit": "d178cbad084ca8257940df32ac917dd7634122b2",
+        "date": "2026-11-25T17:35:03+08:00",
+        "subject": "add new function in shapemodel for group search"
+      },
+      {
+        "commit": "f70ba832ff25f5e00813bca6fbdf7dae87a6baab",
+        "date": "2026-11-25T16:45:15+08:00",
+        "subject": "chore: stop tracking generated reports"
+      },
+      {
+        "commit": "437ef1ad7bbfb353154c11d792c24e2b416dcb7b",
+        "date": "2026-11-22T15:56:27+08:00",
+        "subject": "add yolon for class"
+      },
+      {
+        "commit": "555efd0368a46becffef3a4e530d393022c277c6",
+        "date": "2026-11-20T16:24:28+08:00",
+        "subject": "update"
+      },
+      {
+        "commit": "716079580e66e55b5bbafbecf2985a895566f062",
+        "date": "2026-10-10T09:39:38+08:00",
+        "subject": "backup"
+      },
+      {
+        "commit": "7c954e018c9c822fb06b92a65c270d2022b0e124",
+        "date": "2026-09-06T07:47:43+08:00",
+        "subject": "update 多针尖检测"
+      },
+      {
+        "commit": "a5c0b5ef26bc8b6d8c45022ec03c8635df39d7ec",
+        "date": "2026-09-05T18:00:47+08:00",
+        "subject": "针点检测和多针点检测"
+      },
+      {
+        "commit": "f9646ce4c04c5ebe972fa2de9d0ca0e9caaa4030",
+        "date": "2026-09-04T13:52:32+08:00",
+        "subject": "update mainlite"
+      },
+      {
+        "commit": "afdbd9ca94786841b7fe481f4f1a8c774ee70e38",
+        "date": "2026-08-31T16:07:17+08:00",
+        "subject": "Remove node_modules folder from repository"
+      },
+      {
+        "commit": "fe018c6d52f68d32d8deb2531ffaeb0f804be010",
+        "date": "2026-08-31T15:59:57+08:00",
+        "subject": "优化训练不重新匹配模板只根据ROI当前标注得训练,标注页面支持平移"
+      },
+      {
+        "commit": "fca649463fab3ebc591289e8610ec8b261e2e0fe",
+        "date": "2026-08-20T10:35:07+08:00",
+        "subject": "Remove BUG folder"
+      },
+      {
+        "commit": "90ce99ea2c5725e3db15422cba35152e7cf8d528",
+        "date": "2026-08-20T10:32:24+08:00",
+        "subject": "version 3.0.3"
+      },
+      {
+        "commit": "318798d2cdc82318096620f05b027c78ad77cd6b",
+        "date": "2026-08-18T10:22:35+08:00",
+        "subject": "三通道切换到两通道运行界面显示通道3的bug"
+      },
+      {
+        "commit": "a32e4f1719198c784052b93f34fce03f52fb39c5",
+        "date": "2026-08-11T11:11:37+08:00",
+        "subject": "optimize three cameras sequence"
+      },
+      {
+        "commit": "3b1317494b0b170b16c15dafc70d9ab6edc273a2",
+        "date": "2026-08-07T22:30:03+08:00",
+        "subject": "optimize multi cmeras"
+      },
+      {
+        "commit": "bf7841fc1bbb13b5657495a3268525e87e893072",
+        "date": "2026-08-07T13:44:30+08:00",
+        "subject": "optimize speed using chunk in CPU"
+      }
+    ],
+    "previous_release_commit": "4cea39556d0d4ddde00a0c6a41676728bd1a430b",
+    "changes_since_previous_release": []
+  },
+  "release_notes": {
+    "version": "3.1.2",
+    "date": "2026-12-20",
+    "changes": [
+      "完整版启动时验证 config/admin_users.lic，按工号新增管理员并保留已有用户的密码、角色和启停状态，签名错误或版本过旧时保留原账号。",
+      "人员管理仅向超级管理员开放，普通管理员无法自行添加其他管理员。",
+      "名单工号统一使用初始密码，首次登录不再强制修改密码，保留已修改的个人密码和超级管理员的独立密码。"
+    ]
+  },
+  "recorded_at": "2026-12-20T12:02:55+08:00",
+  "release_folder": "C:\\Users\\goney\\Desktop\\MatchTemplate2\\EmbeddingTest\\artifacts\\packages\\full\\LC System V3.1.2-20261220_120255_1304657",
+  "executable": {
+    "name": "LC System.exe",
+    "size_bytes": 69164409,
+    "sha256": "1149086569dc16cc859a9a616d1c80b3ffdef744b22f7e8643e32aade7679478"
+  }
+}

@@ -49,6 +49,7 @@ MVIMPORT_DATA_FILES = [
     MVIMPORT_ROOT / "PixelType_header.py",
 ]
 CONFIG_DATA_FILES = [
+    CONFIG_ROOT / "admin_users.lic",
     CONFIG_ROOT / "camera_settings.json",
     CONFIG_ROOT / "system_passwords.json",
     CONFIG_ROOT / "tower_light_settings.json",

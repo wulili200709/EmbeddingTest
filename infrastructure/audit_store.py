@@ -14,27 +14,13 @@ from pathlib import Path
 from typing import Iterable, Iterator, Mapping
 
 from common.app_paths import packaged_embedding_test_root, writable_embedding_test_root
+from common.admin_trust import ROOT_SALT, ROOT_DIGEST
+from .admin_license import read_roster
 
 
 AUDIT_DB_FILENAME = "audit.db"
 DEFAULT_OPERATOR_USER = "operator"
 DEFAULT_SUPER_ADMIN_USER = "admin"
-DEFAULT_SUPER_ADMIN_PASSWORD = "admin654321"
-DEFAULT_ADMIN_PASSWORD = "123456"
-DEFAULT_BOOTSTRAP_ADMIN_USERS = (
-    "XD8XSA",
-    "OA45EM",
-    "D3BIPY",
-    "SP763V",
-    "VYZQXO",
-    "YQCXN7",
-    "DE7TPA",
-    "BJA3BS",
-    "X0OU72",
-    "TSBCTK",
-    "F3WMDT",
-    "GZD6UP",
-)
 PASSWORD_ITERATIONS = 200_000
 
 
@@ -254,6 +240,11 @@ class AuditStore:
                 CREATE TABLE IF NOT EXISTS permission_migrations (
                     migration_key TEXT PRIMARY KEY
                 );
+                CREATE TABLE IF NOT EXISTS admin_roster_state (
+                    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                    revision INTEGER NOT NULL,
+                    signature TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS users (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     user_name TEXT NOT NULL UNIQUE,
@@ -372,101 +363,89 @@ class AuditStore:
                     (migration_key,),
                 )
 
-            row = conn.execute(
-                "SELECT id FROM users WHERE user_name=?",
-                (DEFAULT_SUPER_ADMIN_USER,),
-            ).fetchone()
-            if row is None:
-                salt, digest = _hash_password(DEFAULT_SUPER_ADMIN_PASSWORD)
-                conn.execute(
-                    """
-                    INSERT INTO users(
-                        user_name, password_hash, password_salt, role_key,
-                        enabled, is_super_admin, must_change_password, created_at
-                    )
-                    VALUES(?, ?, ?, 'super_admin', 1, 1, 0, ?)
-                    """,
-                    (DEFAULT_SUPER_ADMIN_USER, digest, salt, utcnow_text()),
-                )
+            # The built-in account keeps its own separate password.
             conn.execute(
-                "UPDATE users SET must_change_password=0 WHERE user_name=?",
-                (DEFAULT_SUPER_ADMIN_USER,),
+                """INSERT INTO users(user_name,password_hash,password_salt,role_key,
+                                     enabled,is_super_admin,must_change_password,created_at)
+                   VALUES(?,?,?,'super_admin',1,1,0,?) ON CONFLICT(user_name) DO NOTHING""",
+                (DEFAULT_SUPER_ADMIN_USER, ROOT_DIGEST, ROOT_SALT, utcnow_text()),
+            )
+            conn.execute(
+                """UPDATE users SET must_change_password=0
+                   WHERE user_name=? AND is_super_admin=1 AND must_change_password=1
+                     AND password_hash=? AND password_salt=?""",
+                (DEFAULT_SUPER_ADMIN_USER, ROOT_DIGEST, ROOT_SALT),
             )
 
-            migration_key = "add_bootstrap_admin_users_20260728"
-            migration_applied = conn.execute(
-                "SELECT 1 FROM permission_migrations WHERE migration_key=?",
-                (migration_key,),
+    def sync_admin_license(self, path: Path | None = None, *, seed=False) -> str:
+        """Add signed accounts and migrate only unmodified pending factory passwords."""
+        path = path if path is not None else writable_embedding_test_root(__file__) / "config" / "admin_users.lic"
+        roster = read_roster(path)
+        with _closing_transaction(self.connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            previous = conn.execute(
+                "SELECT revision, signature FROM admin_roster_state WHERE singleton=1"
             ).fetchone()
-            if migration_applied is None:
-                for user_name in DEFAULT_BOOTSTRAP_ADMIN_USERS:
-                    salt, digest = _hash_password(DEFAULT_ADMIN_PASSWORD)
-                    conn.execute(
-                        """
-                        INSERT INTO users(
-                            user_name, password_hash, password_salt, role_key,
-                            enabled, is_super_admin, must_change_password, created_at
+            same = previous is not None and previous["signature"] == roster.signature
+            if previous is not None and not same and previous["revision"] >= roster.revision:
+                raise ValueError("授权文件版本过旧或冲突，请使用最新签发的名单")
+            # The earlier 3.1.2 build marked all newly imported rows as pending.
+            # Changing/resetting a password always generates a fresh salt, so
+            # neither personal passwords nor manual resets match this migration.
+            migrated = []
+            if previous is not None:
+                pending = {row[0]: row[1] for row in conn.execute(
+                    """SELECT user_name,password_salt FROM users WHERE must_change_password=1
+                       AND enabled=1 AND role_key='admin' AND is_super_admin=0""")}
+                for name, salt, digest in roster.users:
+                    if pending.get(name) == salt:
+                        conn.execute(
+                            "UPDATE users SET password_hash=?,must_change_password=0 WHERE user_name=?",
+                            (digest, name),
                         )
-                        VALUES(?, ?, ?, 'admin', 1, 0, 0, ?)
-                        ON CONFLICT(user_name) DO NOTHING
-                        """,
-                        (user_name, digest, salt, utcnow_text()),
-                    )
+                        migrated.append(name)
+            if same and not migrated:
+                return f"管理员名单已验证 · 共 {len(roster.users)} 个工号 · 版本 {roster.revision}"
+            existing = {row[0].strip().upper() for row in conn.execute("SELECT user_name FROM users")}
+            now = utcnow_text()
+            added = []
+            for name, salt, digest in roster.users:
+                if same or name in existing:
+                    continue
                 conn.execute(
-                    "INSERT INTO permission_migrations(migration_key) VALUES(?)",
-                    (migration_key,),
+                    """INSERT INTO users(user_name,password_hash,password_salt,role_key,
+                                         enabled,is_super_admin,must_change_password,created_at)
+                       VALUES(?,?,?,'admin',1,0,0,?)""",
+                    (name, digest, salt, now),
                 )
+                added.append(name)
+            conn.execute(
+                """INSERT INTO admin_roster_state(singleton,revision,signature) VALUES(1,?,?)
+                   ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision,signature=excluded.signature""",
+                (roster.revision, roster.signature),
+            )
+            summary = (f"管理员名单已验证 · 新增 {len(added)} 人 · 保留 {len(roster.users)-len(added)} 人"
+                       f" · 版本 {roster.revision}")
+            remark = summary + " " + " ".join(added)
+            if migrated:
+                summary += f" · 更新初始密码策略 {len(migrated)} 人"
+                remark += " · 更新初始密码策略 " + " ".join(migrated)
+            if not seed:
+                conn.execute(
+                    """INSERT INTO audit_events(created_at,user_name,role_name,module,action,target,remark)
+                       VALUES(?,'system','系统','权限','导入管理员授权名单',?,?)""",
+                    (now, str(roster.revision), remark),
+                )
+            return summary
 
-            migration_key = "ensure_admin_users_20260805"
-            migration_applied = conn.execute(
-                "SELECT 1 FROM permission_migrations WHERE migration_key=?",
-                (migration_key,),
-            ).fetchone()
-            if migration_applied is None:
-                for user_name in DEFAULT_BOOTSTRAP_ADMIN_USERS:
-                    salt, digest = _hash_password(DEFAULT_ADMIN_PASSWORD)
-                    conn.execute(
-                        """
-                        INSERT INTO users(
-                            user_name, password_hash, password_salt, role_key,
-                            enabled, is_super_admin, must_change_password, created_at
-                        )
-                        VALUES(?, ?, ?, 'admin', 1, 0, 0, ?)
-                        ON CONFLICT(user_name) DO UPDATE SET
-                            role_key='admin',
-                            enabled=1
-                        """,
-                        (user_name, digest, salt, utcnow_text()),
-                    )
-                conn.execute(
-                    "INSERT INTO permission_migrations(migration_key) VALUES(?)",
-                    (migration_key,),
-                )
-
-            migration_key = "ensure_admin_user_gzd6up_20260820"
-            migration_applied = conn.execute(
-                "SELECT 1 FROM permission_migrations WHERE migration_key=?",
-                (migration_key,),
-            ).fetchone()
-            if migration_applied is None:
-                salt, digest = _hash_password(DEFAULT_ADMIN_PASSWORD)
-                conn.execute(
-                    """
-                    INSERT INTO users(
-                        user_name, password_hash, password_salt, role_key,
-                        enabled, is_super_admin, must_change_password, created_at
-                    )
-                    VALUES('GZD6UP', ?, ?, 'admin', 1, 0, 0, ?)
-                    ON CONFLICT(user_name) DO UPDATE SET
-                        role_key='admin',
-                        enabled=1
-                    """,
-                    (digest, salt, utcnow_text()),
-                )
-                conn.execute(
-                    "INSERT INTO permission_migrations(migration_key) VALUES(?)",
-                    (migration_key,),
-                )
+    def load_startup_roster(self) -> str:
+        try:
+            self.roster_status = self.sync_admin_license()
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            detail = "未找到 config/admin_users.lic" if isinstance(exc, FileNotFoundError) else str(exc)
+            self.roster_status = f"管理员名单未更新，保留原账号。{detail}"
+            logging.getLogger("lc_system.roster").warning("%s", self.roster_status)
+        return self.roster_status
 
     def roles(self) -> list[dict]:
         with _closing_transaction(self.connect()) as conn:
@@ -1185,6 +1164,10 @@ class PermissionService:
         self.current_user = CurrentUser()
 
     def has(self, permission_key: str) -> bool:
+        if self.current_user.must_change_password:
+            return False
+        if permission_key == "user.manage" and not self.current_user.is_super_admin:
+            return False
         return permission_key in self.store.permissions_for_user(self.current_user)
 
     def audit_context(self) -> dict[str, str]:

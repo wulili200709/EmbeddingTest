@@ -60,6 +60,8 @@ def end_manual_motion(runtime):
 def check_safety_inputs(runtime, *, manual_reset=False):
     io = getattr(runtime, "_io_controller", None)
     if io is None or not io.is_open:
+        if manual_reset:
+            raise RuntimeError("报警复位前无法核对安全输入，请检查 I/O 板连接")
         raise RuntimeError("实体轴自动运行需要已连接的 I/O 板，不能使用模拟安全输入")
     if manual_reset and getattr(runtime, "io_profile", None) != "axis":
         raise RuntimeError("报警复位需要双轴安全输入")
